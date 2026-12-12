@@ -225,6 +225,26 @@ model output.
 
 ---
 
+## 3c. December 2026 — the Promote step
+
+Branch: `claude/promote-step-brand-kit`. Requested by the user: see the image
+sent with a repo link and a live link, generate and swap a logo, icon and README
+banner per repo, make an Instagram story and a Reddit post, and get subreddit
+suggestions.
+
+- A fourth step, **Promote**, reachable as soon as a repo is selected.
+- `features/promo/brand.ts` renders the assets as SVG; the browser rasterises
+  them to PNG. Style (template, accent, background, letters, name, tagline) is
+  stored per repo under `gittidy.brand.<fullName>`.
+- The user's own uploaded images replace a generated one for the session only.
+- `/api/preview` reads the live site's og:image, title and icon server-side.
+- Subreddit suggestions come from a hand-written keyword map and are labelled
+  as unverified in the UI.
+- **No GitHub writes.** Committing the banner and README line behind the
+  confirmation dialog is the natural next step and is not built.
+- The stepper drops its number badges below `sm` so four pills fit at 320px.
+- 235 unit tests and 81 browser tests pass (Chromium projects only, as before).
+
 ## 4. Security posture
 
 Full detail in **`docs/SECURITY.md`**. Summary:
