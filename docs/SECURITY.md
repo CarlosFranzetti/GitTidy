@@ -91,6 +91,24 @@ confirmation step is the real control.
   `src/components/markdown.test.tsx` cover script tags, `onerror` handlers and
   `javascript:` URLs. **Do not add `rehype-raw`.**
 
+## The link preview endpoint
+
+`/api/preview` fetches a URL the user supplies, which makes it an SSRF surface.
+It carries the same guards as `/api/generate` (same-origin, GitHub token, rate
+limit, body cap) and adds its own in `api/_lib/link-preview.ts`:
+
+- https only, default port only, no credentials in the URL
+- IP literals, single-label hosts and internal suffixes are refused
+- every resolved address must be public, checked before each request
+- redirects are followed by hand, at most three, and each hop is re-validated
+- the response must be HTML and reading stops at 300 KB
+- only https image and icon URLs are returned to the browser
+
+One gap is accepted: the address check and the fetch resolve DNS separately, so
+a host that changes its answer between the two could slip through. Closing it
+needs a pinned-address agent; the endpoint returns only parsed meta tags, which
+limits what such a request could leak.
+
 ## Accepted trade-offs
 
 ### Token in `localStorage`

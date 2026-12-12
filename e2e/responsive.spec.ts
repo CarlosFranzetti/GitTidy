@@ -39,6 +39,28 @@ for (const viewport of VIEWPORTS) {
   })
 }
 
+for (const viewport of VIEWPORTS) {
+  test(`the promote step does not scroll sideways at ${viewport.name}`, async ({ page }) => {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height })
+    await page.goto('/')
+    await page.getByRole('button', { name: /gittidy/i }).first().click()
+
+    // Reachable straight from Review: promoting needs a repo, not a draft.
+    await page.getByRole('button', { name: 'Promote' }).click()
+    await expect(page.getByRole('heading', { name: 'Get it seen' })).toBeVisible()
+    expect(await hasHorizontalOverflow(page)).toBe(false)
+
+    for (const tab of ['Images', 'Story', 'Reddit']) {
+      await page.getByRole('tab', { name: tab }).click()
+      expect(await hasHorizontalOverflow(page)).toBe(false)
+    }
+
+    await page.getByRole('tab', { name: 'Links' }).click()
+    await page.getByText('Style for this repo').click()
+    expect(await hasHorizontalOverflow(page)).toBe(false)
+  })
+}
+
 test('the primary action stays reachable without scrolling on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 })
   await page.goto('/')

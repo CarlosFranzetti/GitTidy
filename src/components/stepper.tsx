@@ -13,7 +13,7 @@ export function Stepper({
   const currentIndex = STEPS.findIndex((step) => step.id === current)
 
   return (
-    <nav aria-label="Progress" className="flex items-center gap-1.5">
+    <nav aria-label="Progress" className="flex items-center gap-1 sm:gap-1.5">
       {STEPS.map((step, index) => {
         const isCurrent = step.id === current
         const isDone = index < currentIndex
@@ -26,7 +26,7 @@ export function Stepper({
             disabled={!canGo}
             aria-current={isCurrent ? 'step' : undefined}
             onClick={() => onNavigate(step.id)}
-            className={`flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+            className={`flex min-h-11 items-center gap-1.5 rounded-full px-2.5 text-xs sm:px-3 font-semibold transition disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
               isCurrent
                 ? 'bg-violet-600 text-white dark:bg-violet-500'
                 : isDone
@@ -36,7 +36,9 @@ export function Stepper({
           >
             <span
               aria-hidden="true"
-              className={`grid h-4 w-4 place-items-center rounded-full text-[10px] ${
+              // Four pills with number badges do not fit a 320px screen, so the
+              // badge is dropped there; the tint still marks finished steps.
+              className={`hidden h-4 w-4 place-items-center rounded-full text-[10px] sm:grid ${
                 isCurrent
                   ? 'bg-white/25'
                   : isDone

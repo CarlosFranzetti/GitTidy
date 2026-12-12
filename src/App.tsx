@@ -5,6 +5,7 @@ import { ConfirmDialog, type PendingAction } from './components/confirm-dialog'
 import { ReadmeCompare, type ComparePane } from './components/readme-compare'
 import { ReadmeEditor } from './components/readme-editor'
 import { DeployHelp } from './components/deploy-help'
+import { PromoteStep } from './components/promote-step'
 import { RepoPicker } from './components/repo-picker'
 import { SettingsMenu } from './components/settings-menu'
 import { Stepper } from './components/stepper'
@@ -32,6 +33,7 @@ import {
   type ToneId,
 } from './features/repos/prompt'
 import { countWords, scoreRepository } from './features/repos/scoring'
+import { sanitizeBrandStyle, type BrandStyle } from './features/promo/brand'
 import { copyText } from './lib/clipboard'
 import { applyFont, resolveFont, type FontChoice } from './lib/fonts'
 import { readStored, removeStored, writeStored } from './lib/storage'
@@ -43,6 +45,18 @@ const TOKEN_KEY = 'gittidy.github-token'
 const THEME_KEY = 'gittidy.theme'
 const FONT_KEY = 'gittidy.font'
 const LANGUAGE_KEY = 'gittidy.language'
+/** Per-repo style for generated promo images; the repo's full name is appended. */
+const BRAND_KEY_PREFIX = 'gittidy.brand.'
+
+function readBrandStyle(repo: RepoRecord): BrandStyle {
+  let stored: unknown = null
+  try {
+    stored = JSON.parse(readStored(BRAND_KEY_PREFIX + repo.fullName) ?? 'null')
+  } catch {
+    // A corrupt entry falls back to the defaults.
+  }
+  return sanitizeBrandStyle(stored, repo)
+}
 
 type ActiveRepo = {
   repo: RepoRecord
@@ -128,6 +142,8 @@ export default function App() {
     return error ? { message: error, tone: 'error' } : null
   })
   const [debugRaw, setDebugRaw] = useState<string | null>(null)
+  /** Edited promo styles by repo full name; anything absent is read from storage. */
+  const [brandStyles, setBrandStyles] = useState<Record<string, BrandStyle>>({})
 
   /** Guards against a slow request for a previously selected repo landing late. */
   const selectionRef = useRef(0)
@@ -488,7 +504,12 @@ export default function App() {
       })
     : null
 
-  const reachable: Step[] = activeRepo ? (generated ? STEPS.map((s) => s.id) : ['pick', 'review']) : ['pick']
+  // Promote needs only a repo, not a generated draft, so it unlocks with Review.
+  const reachable: Step[] = activeRepo
+    ? generated
+      ? STEPS.map((s) => s.id)
+      : ['pick', 'review', 'promote']
+    : ['pick']
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col px-4 sm:px-6">
@@ -565,6 +586,20 @@ export default function App() {
               onContinue={() => setStep('apply')}
               onCopy={() => void handleCopy()}
               onDownload={handleDownload}
+            />
+          ) : step === 'promote' ? (
+            <PromoteStep
+              key={activeRepo.repo.id}
+              repo={activeRepo.repo}
+              token={githubToken}
+              style={brandStyles[activeRepo.repo.fullName] ?? readBrandStyle(activeRepo.repo)}
+              onStyleChange={(next) => {
+                const { fullName } = activeRepo.repo
+                setBrandStyles((current) => ({ ...current, [fullName]: next }))
+                writeStored(BRAND_KEY_PREFIX + fullName, JSON.stringify(next))
+              }}
+              onBack={() => setStep(generated ? 'apply' : 'review')}
+              notify={notify}
             />
           ) : (
             <ApplyStep
