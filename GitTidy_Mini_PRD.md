@@ -1,4 +1,4 @@
-# GitTidy Mini PRD
+# GitTidy PRD
 
 **Project name:** GitTidy  
 **Owner:** Los / Carlos Franzetti  
