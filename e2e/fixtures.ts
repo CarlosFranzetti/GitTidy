@@ -91,6 +91,20 @@ export async function mockBackend(page: Page, options: { failAi?: boolean } = {}
     return route.fulfill({ json: repo ?? REPOS[0] })
   })
 
+  // The Promote step shows GitHub's generated link card and asks the server
+  // what the live site unfurls to; neither may reach the network in tests.
+  await page.route('https://opengraph.githubassets.com/**', (route: Route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="600"/>',
+    }),
+  )
+  await page.route('**/api/preview', (route: Route) =>
+    route.fulfill({
+      json: { url: 'https://git-tidy.vercel.app/', title: 'GitTidy', description: '', image: '', icon: '' },
+    }),
+  )
+
   await page.route('**/api/generate', async (route: Route) => {
     if (options.failAi) {
       return route.fulfill({

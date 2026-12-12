@@ -12,7 +12,7 @@ parts you tick.
 
 ## How it works
 
-**Pick → Review → Apply.** One screen each.
+**Pick → Review → Apply → Promote.** One screen each.
 
 Pick a repo (scored 0–100, worst first). Review the current README against the
 generated one — tap either to open it full screen, and edit the draft by hand if
@@ -20,6 +20,9 @@ you want. Then tick exactly what to write.
 
 Every value is shown before you confirm, and anything unticked is left
 untouched. **Nothing reaches GitHub without an explicit confirmation.**
+
+Once a repo is tidy, **Promote** shows what people see when you send its link
+and gives you the images and copy to share it. That step never writes to GitHub.
 
 Just need metadata? **Suggest description + topics only** skips the README
 entirely — faster, and far less likely to hit a rate limit.
@@ -34,6 +37,9 @@ entirely — faster, and far less likely to hit a rate limit.
 - No README? It reads `package.json`, docs and config instead
 - Topic validation before anything is sent
 - Deploy guides when a repo has no live link
+- Link preview check for the repo link and the live site
+- Generated logo, social preview, README banner and Instagram story, styled per repo
+- Reddit post draft with suggested subreddits
 - Dark by default, with light/auto and three self-hosted typefaces
 
 ## Setup
@@ -60,7 +66,7 @@ OAuth callback URL: `http://localhost:3000/api/github/oauth/callback`
 | `npm run build` | Type-check and build |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | App, API and tests |
-| `npm test` | 154 unit and component tests |
+| `npm test` | 235 unit and component tests |
 | `npm run test:e2e` | Playwright browser matrix |
 
 ## Tech

@@ -4,6 +4,11 @@ Agreed but not built. Ordered by value relative to effort.
 
 ## 1. Repository logo generation
 
+> **Status, December 2026:** the no-AI half shipped as the Promote step — an
+> SVG logo, social preview, README banner and Instagram story, downloaded rather
+> than written. Still open from this item: AI image generation, detecting images
+> already in the repo, and committing the banner behind the confirmation dialog.
+
 Generate a simple logo or social preview image from the repo's name, language,
 description and topics, then offer it as another selectable write.
 

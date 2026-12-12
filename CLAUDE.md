@@ -46,7 +46,7 @@ npm run dev:full   # vercel dev, port 3000 (API works)
 npm run build      # tsc -b && vite build
 npm run lint
 npm run typecheck  # app + api + test sources
-npm test           # Vitest, 154 tests
+npm test           # Vitest, 235 tests
 npm run test:e2e   # Playwright browser matrix
 npm run test:all
 ```
@@ -63,23 +63,43 @@ src/
     github/            API client, response normalisation
     ai/                /api/generate client and types
     repos/             scoring.ts (single source of truth), prompt.ts
+    promo/             brand.ts (SVG assets), subreddits.ts, preview client
   lib/                 storage, clipboard, theme, fonts, steps, languages
   types/repo.ts        RepoRecord and friends
 api/
   generate.ts          The only AI endpoint
+  preview.ts           Reads a live site's link preview (og:image, title, icon)
   github/oauth/        start.ts, callback.ts
-  _lib/                env, http, guard, oauth, providers — shared, not routed
+  _lib/                env, http, guard, oauth, providers, link-preview — shared, not routed
 e2e/                   Playwright specs and network fixtures
 ```
 
-### The three-step flow
+### The step flow
 
-`Pick → Review → Apply`, one screen each, tracked by `step` in `App.tsx`.
+`Pick → Review → Apply → Promote`, one screen each, tracked by `step` in `App.tsx`.
 Each step renders a single card plus a sticky `ActionBar` holding the primary
 action, so the main button is always reachable without scrolling. Only the
 current step is mounted — do not reintroduce simultaneously-mounted mobile and
 desktop trees toggled with `hidden`/`md:block`; that used to render markdown
 twice on every keystroke.
+
+### The Promote step
+
+`components/promote-step.tsx` shows what a repo link and a live link unfurl to,
+and generates a logo, social preview, README banner and Instagram story plus a
+Reddit draft. It unlocks with Review because it needs a repo, not a draft.
+
+- **It never writes to GitHub.** Every asset is a download. GitHub has no public
+  API for the social preview, and a banner commit would need its own
+  confirmation flow. Do not add a write here without one.
+- Assets are deterministic SVG built in `features/promo/brand.ts` and rasterised
+  to PNG in the browser. User text reaches SVG markup, so it goes through
+  `escapeXml`, and stored styles through `sanitizeBrandStyle`. Keep both.
+- `api/preview.ts` fetches a user-supplied URL server-side. `_lib/link-preview.ts`
+  restricts it to public https hosts, re-validates every redirect and checks the
+  resolved addresses. Do not loosen those checks.
+- Subreddit suggestions are a hand-written map, not a live lookup. The UI says
+  so; keep that wording honest.
 
 ### Data flow
 
