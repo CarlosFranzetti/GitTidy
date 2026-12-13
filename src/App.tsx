@@ -675,12 +675,14 @@ function Header({
   return (
     <header className="flex items-center justify-between gap-3 py-4">
       <div className="flex min-w-0 items-center gap-2.5">
-        <span
+        <img
+          src="/gittidy-mark.png"
+          alt=""
           aria-hidden="true"
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-violet-400 to-violet-700 text-sm font-bold text-white"
-        >
-          GT
-        </span>
+          width={36}
+          height={36}
+          className="h-9 w-9 shrink-0 rounded-xl"
+        />
         <span className="truncate text-base font-semibold tracking-tight">GitTidy</span>
       </div>
 
@@ -713,12 +715,13 @@ function Header({
 function SignedOut() {
   return (
     <main className="flex flex-1 flex-col items-center justify-center px-2 py-12 text-center">
-      <div
-        aria-hidden="true"
-        className="grid h-20 w-20 place-items-center rounded-3xl bg-gradient-to-br from-violet-400 to-violet-700 text-3xl font-bold text-white shadow-xl shadow-violet-600/25"
-      >
-        GT
-      </div>
+      <img
+        src="/GitTidyLogo.png"
+        alt="GitTidy"
+        width={160}
+        height={160}
+        className="h-40 w-40 rounded-[2rem] shadow-xl shadow-violet-600/20"
+      />
       <h1 className="mt-7 max-w-sm text-3xl font-bold tracking-tight sm:text-4xl">
         Polish the repo before anyone clicks it.
       </h1>

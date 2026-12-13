@@ -21,7 +21,7 @@ a queue of approved changes that ships as one pull request per repo.
 | AI keys | Users may enter their own key (OpenAI, Anthropic, Google Gemini, others). Without one, GitTidy falls back to free OpenRouter models. Keys stay in the user's browser only and are sent only with their own requests. |
 | Hosting | The existing Vercel project `git-tidy` at git-tidy.vercel.app. |
 | Look | Three options mocked up for desktop and iPhone; owner to pick. |
-| Logo | The existing logo. It is white on transparent, so light surfaces use the dark-ink variant in `docs/brand/`. |
+| Logo | The owner's logo on its navy background (`docs/brand/gittidy-logo.png`) everywhere: README, sign-in screen, app icon, and the link preview card. Small sizes (favicon, app header) use the G mark alone, because the wordmark cannot be read at 16 to 36 px. |
 
 ## Feature list
 
@@ -80,7 +80,7 @@ a queue of approved changes that ships as one pull request per repo.
 On branch `claude/tidy-pr-and-pack` (not merged):
 - `openTidyPullRequest`: one commit, one branch, one pull request; refuses workflow files and `.git`.
 - `buildTidyPack` and a dependency-free zip writer.
-- README logo with a light-mode variant.
+- Branding: favicon (.ico and 32 px), Apple touch icon, 192 and 512 px app icons, a 1200×630 link preview card (`public/og-image.png`), a 1280×640 GitHub social preview (`docs/brand/gittidy-social-preview.png`, upload by hand), and the logo in the README, app header and sign-in screen. The old Vite placeholder icons are gone.
 
 ## Open questions
 

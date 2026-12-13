@@ -1,8 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/gittidy-logo-on-dark.png">
-    <img src="docs/brand/gittidy-logo-on-light.png" alt="GitTidy" width="180">
-  </picture>
+  <img src="docs/brand/gittidy-logo.png" alt="GitTidy" width="200">
 </p>
 
 # GitTidy
