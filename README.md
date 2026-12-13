@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/brand/gittidy-logo.png" alt="GitTidy" width="200">
+</p>
+
 # GitTidy
 
 Polish the repo before anyone clicks it.
@@ -66,7 +70,7 @@ OAuth callback URL: `http://localhost:3000/api/github/oauth/callback`
 | `npm run build` | Type-check and build |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | App, API and tests |
-| `npm test` | 235 unit and component tests |
+| `npm test` | 274 unit and component tests |
 | `npm run test:e2e` | Playwright browser matrix |
 
 ## Tech

@@ -46,7 +46,7 @@ npm run dev:full   # vercel dev, port 3000 (API works)
 npm run build      # tsc -b && vite build
 npm run lint
 npm run typecheck  # app + api + test sources
-npm test           # Vitest, 235 tests
+npm test           # Vitest, 274 tests
 npm run test:e2e   # Playwright browser matrix
 npm run test:all
 ```
