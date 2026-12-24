@@ -178,6 +178,16 @@ export function PromoteStep({ repo, token, style, onStyleChange, onBack, notify 
       <Card className="flex-1 p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold">Get it seen</h2>
+          {repo.private === false ? (
+            <a
+              className="text-sm font-medium underline"
+              href={`/share.html#${new URLSearchParams({ repo: repo.fullName, description: style.tagline || repo.description || '' })}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Open posting queue
+            </a>
+          ) : null}
           <div
             role="tablist"
             aria-label="Promotion assets"
