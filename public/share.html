@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitTidy | Posting queue</title>
+<style>
+*{box-sizing:border-box}body{background:#10111b;color:#f1f0ff;font:16px/1.5 system-ui;margin:5vh auto;padding:0 18px;max-width:760px}strong,a{color:#c2afff}h1{letter-spacing:-.05em;margin:.4em 0}input,textarea,button,select,a{font:inherit;padding:12px;border-radius:12px;background:#212336;color:inherit;border:1px solid #484962}textarea,input{display:block;width:100%;margin:6px 0 18px}button,a{display:inline-block;cursor:pointer}button{background:#c1adff;color:#19172a;font-weight:650}article{border-top:1px solid #484962;padding:16px 0}small{color:#c5c6df}label{display:block}select{margin:8px 0}output{display:block;color:#a5f1d3}h2{font-size:19px}
+</style>
+<strong>GitTidy / Promote</strong>
+<h1>Posting queue</h1>
+<p>Use public repositories only. Review each draft, copy it and finish in the destination app. Nothing is sent automatically. Status is manual.</p>
+<form><label>Public GitHub owner/repo<input required id="repo" placeholder="owner/project" maxlength="140"></label><button>Load queue</button></form>
+<p id="status" role="status"></p><main></main>
+<template><article><h2></h2><label>Draft<textarea rows="6"></textarea></label><small></small><div><button>Copy</button> <a target="_blank" rel="noopener noreferrer">Open</a> <select aria-label="Posting status"><option>Draft</option><option>Ready</option><option>Posted</option><option>Skip</option></select></div><output aria-live="polite"></output></article></template>
+<script src="share.js"></script></html>
