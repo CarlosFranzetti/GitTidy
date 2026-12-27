@@ -34,13 +34,10 @@ README, leaving the user to set the social preview manually.
 **Suggested order:** SVG generator first (no provider, no cost, testable), AI
 generation second.
 
-## 2. Repository pagination
+## 2. Very large repository lists
 
-`fetchRepositories` requests `per_page=100` with no pagination, so an account
-with more than 100 repositories only ever sees the 100 most recently updated.
-
-Follow GitHub's `Link` header until exhausted, with a cap and a progress hint.
-Needs a virtualised list if someone has thousands.
+`fetchRepositories` now loads every page. Accounts with thousands of repos
+would still benefit from a progress hint and a virtualised list.
 
 ## 3. README SHA refresh and retry
 
