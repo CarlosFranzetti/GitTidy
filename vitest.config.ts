@@ -3,9 +3,6 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   plugins: [react()],
-  // Test files sit outside tsconfig.app.json (which covers the production
-  // build only), so the JSX runtime is declared here rather than inherited.
-  esbuild: { jsx: 'automatic' },
   test: {
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.ts'],

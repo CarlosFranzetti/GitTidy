@@ -48,6 +48,8 @@ entirely — faster, and far less likely to hit a rate limit.
 
 ## Setup
 
+Needs Node 24, the version Vercel builds and runs it on.
+
 ```bash
 npm install
 npm run dev        # UI only, port 5173
