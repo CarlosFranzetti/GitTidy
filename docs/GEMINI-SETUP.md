@@ -50,7 +50,7 @@ Environment variables only apply to **new** deployments.
 2. On the most recent one, tap **⋯** → **Redeploy** → **Redeploy**.
 
 Wait for it to finish, then open the app and generate a README. Under the
-preview it will say **"Drafted by gemini/gemini-2.5-flash"** — that confirms
+preview it will say **"Drafted by gemini/gemini-3.5-flash-lite"** — that confirms
 Gemini is being used. If it names an OpenRouter model instead, Gemini was
 skipped or failed and the fallback took over.
 
@@ -60,7 +60,7 @@ skipped or failed and the fallback took over.
 
 | Variable | Purpose |
 | --- | --- |
-| `GEMINI_MODEL` | Override the model, e.g. `gemini-2.0-flash` |
+| `GEMINI_MODEL` | Override the model, e.g. `gemini-3.6-flash` |
 | `GEMINI_FALLBACK_MODELS` | Comma-separated models to try if the first fails |
 
 Model names change over time. If every generation falls through to OpenRouter,

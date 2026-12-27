@@ -38,6 +38,8 @@ type GenerateBody = {
 /** Server-side caps. The client truncates too, but a direct caller would not. */
 const README_CHAR_LIMIT = 7000
 const REFINEMENT_CHAR_LIMIT = 2000
+/** A refined draft replaces the whole README, so it is refused, never cut short. */
+const REFINE_README_CHAR_LIMIT = 60_000
 const FIELD_CHAR_LIMIT = 400
 
 export default async function handler(
@@ -134,6 +136,10 @@ function buildPrompts(body: GenerateBody) {
   const isRefinement = Boolean(body.refinementInput && body.currentReadmeMd)
   const language = safeLanguage(body.language)
 
+  if (isRefinement && String(body.currentReadmeMd).length > REFINE_README_CHAR_LIMIT) {
+    throw new HttpError('This README is too long to refine. Edit it by hand instead.', 413)
+  }
+
   const shape =
     mode === 'metadata'
       ? '{"readme_md":"","description":"Short GitHub repo description under 160 characters.","topics":["5","to","8","github","topics"],"deploy_suggestion":"Short suggestion if no homepage exists."}'
@@ -164,7 +170,7 @@ function buildPrompts(body: GenerateBody) {
         `Repo name: ${clamp(repo.fullName || repo.name, 200) || 'Unknown'}`,
         `Refinement instructions: ${clamp(body.refinementInput, REFINEMENT_CHAR_LIMIT)}`,
         `Extra context: ${clamp(context.extraNotes, FIELD_CHAR_LIMIT) || 'None'}`,
-        fenceUntrusted('Current README', clamp(body.currentReadmeMd, README_CHAR_LIMIT)),
+        fenceUntrusted('Current README', clamp(body.currentReadmeMd, REFINE_README_CHAR_LIMIT)),
       ].join('\n')
     : [
         `Repo name: ${clamp(repo.fullName || repo.name, 200) || 'Unknown'}`,

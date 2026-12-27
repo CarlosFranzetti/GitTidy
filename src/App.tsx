@@ -148,6 +148,10 @@ export default function App() {
   /** Guards against a slow request for a previously selected repo landing late. */
   const selectionRef = useRef(0)
   const inFlightRef = useRef<AbortController | null>(null)
+  /** The running AI request. Its draft belongs to one repo and must not outlive it. */
+  const generationRef = useRef<AbortController | null>(null)
+  /** Pending digest for a repo with no README, so generation can wait for it. */
+  const codeContextRef = useRef<Promise<string> | null>(null)
 
   const notify = useCallback((message: string, tone: ToastTone = 'error') => {
     setToast({ message, tone })
@@ -189,6 +193,12 @@ export default function App() {
     return () => window.clearTimeout(timer)
   }, [toast])
 
+  const cancelGeneration = useCallback(() => {
+    generationRef.current?.abort()
+    generationRef.current = null
+    setBusy('')
+  }, [])
+
   const loadRepos = useCallback(
     async (token: string) => {
       setIsLoadingRepos(true)
@@ -203,6 +213,12 @@ export default function App() {
         setRepos(repoResponses.map((repo) => normalizeGitHubRepo(repo)))
       } catch (error) {
         notify(errorMessage(error, 'Could not load your repositories.'))
+        // A rejected token never recovers, so return to the sign-in screen
+        // instead of showing an empty account.
+        if (error instanceof GitHubClientError && error.status === 401) {
+          removeStored(TOKEN_KEY)
+          setGithubToken('')
+        }
       } finally {
         setIsLoadingRepos(false)
       }
@@ -225,6 +241,8 @@ export default function App() {
       inFlightRef.current?.abort()
       const controller = new AbortController()
       inFlightRef.current = controller
+      cancelGeneration()
+      codeContextRef.current = null
 
       const selectionId = ++selectionRef.current
       const isCurrent = () => selectionRef.current === selectionId
@@ -273,21 +291,22 @@ export default function App() {
         // With no README, fall back to a digest of the repo's config and docs
         // so the model has something real to work from.
         if (!readmeText) {
-          fetchRepositoryContextText(
+          const digest = fetchRepositoryContextText(
             owner,
             name,
             details.default_branch,
             githubToken,
             controller.signal,
-          )
-            .then((context) => {
-              if (isCurrent()) {
-                setActiveRepo((current) =>
-                  current ? { ...current, codeContext: context } : current,
-                )
-              }
-            })
-            .catch(() => undefined)
+          ).catch(() => '')
+          codeContextRef.current = digest
+
+          void digest.then((context) => {
+            if (isCurrent()) {
+              setActiveRepo((current) =>
+                current ? { ...current, codeContext: context } : current,
+              )
+            }
+          })
         }
       } catch (error) {
         if (controller.signal.aborted || !isCurrent()) return
@@ -295,7 +314,7 @@ export default function App() {
         setActiveRepo((current) => (current ? { ...current, isLoading: false } : current))
       }
     },
-    [githubToken, notify],
+    [cancelGeneration, githubToken, notify],
   )
 
   const runGeneration = useCallback(
@@ -303,12 +322,16 @@ export default function App() {
       if (!activeRepo || activeRepo.isLoading) return
 
       const job = mode === 'metadata' ? 'metadata' : refinementInput ? 'refine' : 'generate'
+      const controller = new AbortController()
+      generationRef.current = controller
       setBusy(job)
       setDebugRaw(null)
 
-      const sourceText = activeRepo.readme || activeRepo.codeContext
-
       try {
+        const sourceText =
+          activeRepo.readme || activeRepo.codeContext || (await codeContextRef.current) || ''
+        if (controller.signal.aborted) return
+
         const response = await generateSuggestions(
           {
             repos: [toGenerationInput(activeRepo.repo, sourceText)],
@@ -331,8 +354,9 @@ export default function App() {
               ? { refinementInput, currentReadmeMd: generated.readmeMd }
               : {}),
           },
-          { token: githubToken },
+          { token: githubToken, signal: controller.signal },
         )
+        if (controller.signal.aborted) return
 
         const preview = response.previews[0]
         if (!preview) {
@@ -352,12 +376,13 @@ export default function App() {
         // suggested URL is a guess, and writing a dead link to GitHub is worse
         // than leaving the field empty.
 
-        setWriteSelection({
-          readme: mode === 'full',
+        setWriteSelection((current) => ({
+          // Drafting metadata must not untick a README draft already chosen.
+          readme: mode === 'full' || current.readme,
           description: Boolean(preview.description),
           topics: preview.topics.length > 0,
           homepage: false,
-        })
+        }))
 
         if (mode === 'full') setPane('generated')
         setRefinement('')
@@ -370,6 +395,7 @@ export default function App() {
           'success',
         )
       } catch (error) {
+        if (controller.signal.aborted) return
         if (error instanceof AiClientError && error.rawContent) {
           setDebugRaw(error.rawContent)
           notify('The AI response could not be parsed. Try generating again.')
@@ -377,7 +403,11 @@ export default function App() {
           notify(errorMessage(error, 'AI generation failed.'))
         }
       } finally {
-        setBusy('')
+        // A cancelled run already cleared this, and a newer one may own it.
+        if (generationRef.current === controller) {
+          generationRef.current = null
+          setBusy('')
+        }
       }
     },
     [activeRepo, draftHomepage, generated, githubToken, language, notes, notify, tone],
@@ -405,13 +435,17 @@ export default function App() {
     if (writeSelection.topics) items.push(`Topics → ${parsedTopics.join(', ') || 'none'}`)
     if (writeSelection.homepage) items.push(`Homepage → ${draftHomepage || 'cleared'}`)
 
+    // Survives a retry from the same dialog, where a second README write would
+    // send the replaced SHA and be refused.
+    let isReadmeWritten = false
+
     setPendingAction({
       title: `Write to ${activeRepo.repo.fullName}?`,
       items,
       confirmLabel: `Apply ${selectedCount} change${selectedCount === 1 ? '' : 's'}`,
       run: async () => {
-        if (writeSelection.readme && generated) {
-          await updateRepositoryReadme({
+        if (writeSelection.readme && generated && !isReadmeWritten) {
+          const written = await updateRepositoryReadme({
             owner,
             repo: name,
             token: githubToken,
@@ -419,19 +453,42 @@ export default function App() {
             path: activeRepo.readmePath,
             sha: activeRepo.readmeSha,
           })
+          isReadmeWritten = true
+
+          // Recorded now so that, if the settings below fail, the app already
+          // knows the README landed and will not try to write it again.
+          setActiveRepo((current) =>
+            current
+              ? {
+                  ...current,
+                  readme: generated.readmeMd,
+                  readmePath: written.content?.path ?? current.readmePath,
+                  readmeSha: written.content?.sha ?? current.readmeSha,
+                }
+              : current,
+          )
+          setWriteSelection((current) => ({ ...current, readme: false }))
         }
 
         // Only selected fields are sent. Omitted keys mean "leave unchanged" —
         // passing a cached value would silently revert edits made elsewhere.
         if (writeSelection.description || writeSelection.topics || writeSelection.homepage) {
-          await updateRepositoryMetadata({
-            owner,
-            repo: name,
-            token: githubToken,
-            ...(writeSelection.description ? { description: draftDescription } : {}),
-            ...(writeSelection.topics ? { topics: parsedTopics } : {}),
-            ...(writeSelection.homepage ? { homepage: draftHomepage.trim() } : {}),
-          })
+          try {
+            await updateRepositoryMetadata({
+              owner,
+              repo: name,
+              token: githubToken,
+              ...(writeSelection.description ? { description: draftDescription } : {}),
+              ...(writeSelection.topics ? { topics: parsedTopics } : {}),
+              ...(writeSelection.homepage ? { homepage: draftHomepage.trim() } : {}),
+            })
+          } catch (error) {
+            if (!isReadmeWritten) throw error
+            throw new Error(
+              `The README was written, but the rest failed. ${errorMessage(error, '')}`.trim(),
+              { cause: error },
+            )
+          }
         }
 
         await selectRepo(activeRepo.repo)
@@ -482,6 +539,7 @@ export default function App() {
 
   function disconnect() {
     inFlightRef.current?.abort()
+    cancelGeneration()
     removeStored(TOKEN_KEY)
     setGithubToken('')
     setViewerName('')
@@ -538,7 +596,10 @@ export default function App() {
               current={step}
               reachable={reachable}
               onNavigate={(next) => {
-                if (next === 'pick') setActiveRepo(null)
+                if (next === 'pick') {
+                  cancelGeneration()
+                  setActiveRepo(null)
+                }
                 setStep(next)
               }}
             />

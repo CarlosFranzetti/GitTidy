@@ -71,6 +71,23 @@ describe('resolveProviders', () => {
     process.env.GEMINI_API_KEY = 'g-key'
     expect(resolveProviders()[0].models.length).toBeGreaterThan(0)
   })
+
+  it('does not default to models their provider has retired', () => {
+    process.env.GEMINI_API_KEY = 'g-key'
+    process.env.OPENROUTER_API_KEY = 'or-key'
+
+    const models = resolveProviders().flatMap((provider) => provider.models)
+    expect(models).not.toContain('gemini-2.0-flash')
+    expect(models).not.toContain('gemini-2.5-flash')
+    expect(models).not.toContain('baidu/cobuddy:free')
+  })
+
+  it('still ends on the free router when a retired model is pinned', () => {
+    process.env.OPENROUTER_API_KEY = 'or-key'
+    process.env.OPENROUTER_MODEL = 'baidu/cobuddy:free'
+
+    expect(resolveProviders()[0].models).toEqual(['baidu/cobuddy:free', 'openrouter/free'])
+  })
 })
 
 describe('gemini provider', () => {
@@ -92,13 +109,13 @@ describe('gemini provider', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
 
-    const result = await gemini().call('gemini-2.5-flash', request)
+    const result = await gemini().call('gemini-3.5-flash-lite', request)
 
     expect(result.content).toBe('{"readme_md":"hi"}')
-    expect(result.model).toBe('gemini/gemini-2.5-flash')
+    expect(result.model).toBe('gemini/gemini-3.5-flash-lite')
 
     const [url, init] = fetchMock.mock.calls[0]
-    expect(url).toContain('gemini-2.5-flash:generateContent')
+    expect(url).toContain('gemini-3.5-flash-lite:generateContent')
     expect(init.headers['x-goog-api-key']).toBe('g-key')
 
     const body = JSON.parse(init.body)

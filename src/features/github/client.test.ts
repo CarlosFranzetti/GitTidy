@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   decodeBase64Content,
   encodeBase64Content,
+  fetchRepositoryDetails,
+  fetchRepositoryReadme,
   resolveErrorMessage,
   selectContextPaths,
   updateRepositoryMetadata,
@@ -118,5 +120,21 @@ describe('updateRepositoryMetadata', () => {
     await expect(
       updateRepositoryMetadata({ ...base, description: 'x' }),
     ).rejects.toThrow(/rate limited|permission/i)
+  })
+})
+
+describe('repository reads', () => {
+  it('bypasses the browser cache, so a reload after a write is current', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ path: 'README.md', sha: 'abc', content: '' }),
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    await fetchRepositoryDetails('octo', 'demo', 't0ken1234')
+    await fetchRepositoryReadme('octo', 'demo', 't0ken1234')
+
+    expect(fetchMock.mock.calls.map(([, init]) => init.cache)).toEqual(['no-store', 'no-store'])
   })
 })
