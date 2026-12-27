@@ -21,7 +21,7 @@ npm run typecheck  # app, api and test sources
 | `api/_lib/http.test.ts` | Model JSON parsing — clean, fenced, prose-wrapped, code-in-string, unparseable |
 | `api/_lib/oauth.test.ts` | Constant-time state comparison, cookie parsing incl. suffix-collision attempts |
 | `api/_lib/guard.test.ts` | Rate-limit window and per-identity isolation, byte-accurate body cap, origin checks, identity caching |
-| `api/esm-resolution.test.ts` | Every relative import in `api/` carries an explicit `.js` extension and resolves — replicates Node's ESM resolver, which Vitest's own resolution cannot catch |
+| `api/_lib/esm-resolution.test.ts` | Every relative import in `api/` carries an explicit `.js` extension and resolves — replicates Node's ESM resolver, which Vitest's own resolution cannot catch |
 | `api/_lib/providers.test.ts` | Provider ordering, Gemini schema request shape, multi-part responses, safety blocks, timeout vs network failure, OpenRouter fallback |
 | `src/components/readme-editor.test.tsx` | Edit vs read-only mode, dirty tracking, save/cancel, preview of unsaved edits, scroll restoration |
 

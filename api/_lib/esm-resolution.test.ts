@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url'
 import { glob } from 'node:fs/promises'
 import { describe, expect, it } from 'vitest'
 
-const API_DIR = dirname(fileURLToPath(import.meta.url))
+// This file lives in _lib because Vercel publishes anything directly under api/.
+const API_DIR = dirname(dirname(fileURLToPath(import.meta.url)))
 
 /**
  * package.json sets "type": "module", so Vercel runs these functions as native
