@@ -274,7 +274,7 @@ security headers via `vercel.json`; Google Fonts CDN removed.
 | `GEMINI_MODEL` | No | Override; defaults to a built-in chain |
 | `GEMINI_FALLBACK_MODELS` | No | Comma-separated |
 | `OPENROUTER_API_KEY` | Fallback | Server-only. Used when Gemini is absent or fails |
-| `OPENROUTER_MODEL` | No | Default `baidu/cobuddy:free` |
+| `OPENROUTER_MODEL` | No | Default `openrouter/free`, always tried last |
 | `OPENROUTER_FALLBACK_MODELS` | No | Comma-separated. **Use only `:free` models** |
 | `GITHUB_CLIENT_ID` | Yes | |
 | `GITHUB_CLIENT_SECRET` | Yes | Server-only |
@@ -337,7 +337,7 @@ npm run test:all
    are configured and skip gracefully, but have not been executed. Run them in
    CI before trusting Safari behaviour.
 8. **Gemini model names are unverified.** The default chain is
-   `gemini-2.5-flash` then `gemini-2.0-flash`, chosen without a live key to test
+   `gemini-3.5-flash-lite` then `gemini-3.6-flash`, chosen without a live key to test
    against. If every generation falls through to OpenRouter, that is the first
    thing to check — set `GEMINI_MODEL` to a current model.
 9. **Groq / Cerebras** can now be added as one `Provider` object each. Only

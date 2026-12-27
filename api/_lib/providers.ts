@@ -71,7 +71,7 @@ async function withTimeout<T>(
 
 /* ------------------------------- Gemini -------------------------------- */
 
-const GEMINI_DEFAULT_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash']
+const GEMINI_DEFAULT_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash']
 
 function geminiProvider(apiKey: string): Provider {
   const configured = splitList(readEnvValue('GEMINI_MODEL'))
@@ -149,15 +149,20 @@ function geminiProvider(apiKey: string): Provider {
 
 /* ----------------------------- OpenRouter ------------------------------ */
 
-const OPENROUTER_DEFAULT_MODEL = 'baidu/cobuddy:free'
+/**
+ * OpenRouter's own router over whatever models are free right now. Individual
+ * `:free` models get withdrawn without notice, so this also closes every chain:
+ * a deployment pinned to a withdrawn model still has somewhere to go.
+ */
+const OPENROUTER_FREE_ROUTER = 'openrouter/free'
 
 function openRouterProvider(apiKey: string): Provider {
-  const primary = readEnvValue('OPENROUTER_MODEL') ?? OPENROUTER_DEFAULT_MODEL
+  const configured = splitList(readEnvValue('OPENROUTER_MODEL'))
   const fallbacks = splitList(readEnvValue('OPENROUTER_FALLBACK_MODELS'))
 
   return {
     id: 'openrouter',
-    models: [...new Set([primary, ...fallbacks])],
+    models: [...new Set([...configured, ...fallbacks, OPENROUTER_FREE_ROUTER])],
     async call(model, { systemPrompt, userPrompt }) {
       return withTimeout(`OpenRouter (${model})`, async (signal) => {
         const response = await fetch(
@@ -194,7 +199,10 @@ function openRouterProvider(apiKey: string): Provider {
           )
         }
 
-        let payload: { choices?: Array<{ message?: { content?: string } }> }
+        let payload: {
+          model?: string
+          choices?: Array<{ message?: { content?: string } }>
+        }
         try {
           payload = JSON.parse(raw)
         } catch {
@@ -207,7 +215,8 @@ function openRouterProvider(apiKey: string): Provider {
           throw new HttpError(`${model} returned an empty response.`, 502)
         }
 
-        return { content, model }
+        // The router reports which model it picked; that is the useful label.
+        return { content, model: payload.model ?? model }
       })
     },
   }

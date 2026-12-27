@@ -9,7 +9,7 @@ Setup instructions live in [`GEMINI-SETUP.md`](./GEMINI-SETUP.md). Removing
 ## Why OpenRouter alone was flaky
 
 The original code sent one request to whatever `OPENROUTER_MODEL` named,
-defaulting to `baidu/cobuddy:free`. OpenRouter's `:free` tier is a **shared pool**
+defaulting to `openrouter/free`. OpenRouter's `:free` tier is a **shared pool**
 across every OpenRouter user, which produces three distinct failure modes:
 
 | Failure | What the user saw before | What happens now |
