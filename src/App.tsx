@@ -6,7 +6,7 @@ import { ReadmeCompare, type ComparePane } from './components/readme-compare'
 import { ReadmeEditor } from './components/readme-editor'
 import { DeployHelp } from './components/deploy-help'
 import { PromoteStep } from './components/promote-step'
-import { RepoPicker } from './components/repo-picker'
+import { RepoDashboard } from './components/repo-dashboard'
 import { SettingsMenu } from './components/settings-menu'
 import { Stepper } from './components/stepper'
 import { Toast, type ToastTone } from './components/toast'
@@ -613,7 +613,7 @@ export default function App() {
 
           {step === 'pick' || !activeRepo ? (
             <Card className="animate-rise flex-1 p-4 sm:p-5">
-              <RepoPicker
+              <RepoDashboard
                 repos={repos}
                 activeRepoId={activeRepo?.repo.id ?? null}
                 isLoading={isLoadingRepos}

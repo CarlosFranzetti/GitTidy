@@ -9,6 +9,9 @@ export type GitHubRepoResponse = {
   homepage: string | null
   topics?: string[]
   default_branch: string
+  stargazers_count?: number
+  archived?: boolean
+  fork?: boolean
 }
 
 export type GitHubReadmeResponse = {

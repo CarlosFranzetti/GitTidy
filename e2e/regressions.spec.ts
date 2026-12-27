@@ -39,7 +39,7 @@ test('a draft for one repo never lands on another', async ({ page }) => {
   await page.goto('/')
   await openRepo(page, 'gittidy')
   await page.getByRole('button', { name: 'Generate README' }).click()
-  await page.getByRole('button', { name: /pick/i }).click()
+  await page.getByRole('button', { name: /^\d?\s*repos$/i }).click()
   await openRepo(page, 'private-thing')
   await expect(page.getByRole('button', { name: 'Generate README' })).toBeEnabled()
 

@@ -16,10 +16,13 @@ parts you tick.
 
 ## How it works
 
-**Pick → Review → Apply → Promote.** One screen each.
+**Start on the dashboard:** every repo you can reach, public and private, scored
+with the one thing to fix first. Filter by what needs work, has no live link or
+is ready, search, and sort any column.
 
-Pick a repo (scored 0–100, worst first). Review the current README against the
-generated one — tap either to open it full screen, and edit the draft by hand if
+**Then Review → Apply → Promote**, one screen each, for the repo you pick.
+
+Review the current README against the generated one: tap either to open it full screen, and edit the draft by hand if
 you want. Then tick exactly what to write.
 
 Every value is shown before you confirm, and anything unticked is left
@@ -72,7 +75,7 @@ OAuth callback URL: `http://localhost:3000/api/github/oauth/callback`
 | `npm run build` | Type-check and build |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | App, API and tests |
-| `npm test` | 281 unit and component tests |
+| `npm test` | 295 unit and component tests |
 | `npm run test:e2e` | Playwright browser matrix |
 
 ## Tech

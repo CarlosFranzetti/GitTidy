@@ -46,7 +46,7 @@ npm run dev:full   # vercel dev, port 3000 (API works)
 npm run build      # tsc -b && vite build
 npm run lint
 npm run typecheck  # app + api + test sources
-npm test           # Vitest, 281 tests
+npm test           # Vitest, 295 tests
 npm run test:e2e   # Playwright browser matrix
 npm run test:all
 ```
@@ -62,7 +62,7 @@ src/
   features/
     github/            API client, response normalisation
     ai/                /api/generate client and types
-    repos/             scoring.ts (single source of truth), prompt.ts
+    repos/             scoring.ts (single source of truth), prompt.ts, dashboard.ts
     promo/             brand.ts (SVG assets), subreddits.ts, preview client
   lib/                 storage, clipboard, theme, fonts, steps, languages
   types/repo.ts        RepoRecord and friends
@@ -76,7 +76,12 @@ e2e/                   Playwright specs and network fixtures
 
 ### The step flow
 
-`Pick → Review → Apply → Promote`, one screen each, tracked by `step` in `App.tsx`.
+The signed-in home is the **dashboard** (`components/repo-dashboard.tsx`): every
+repo the user can reach, scored, with filter tiles, search and sortable columns.
+Its logic lives in `features/repos/dashboard.ts`. Choosing a repo starts the
+quick-tidy steps.
+
+`Repos → Review → Apply → Promote`, one screen each, tracked by `step` in `App.tsx`.
 Each step renders a single card plus a sticky `ActionBar` holding the primary
 action, so the main button is always reachable without scrolling. Only the
 current step is mounted — do not reintroduce simultaneously-mounted mobile and
