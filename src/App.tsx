@@ -26,6 +26,7 @@ import {
 } from './features/github/client'
 import { normalizeGitHubRepo } from './features/github/normalize'
 import {
+  PROMPT_CHAR_LIMIT,
   splitFullName,
   toGenerationInput,
   TONE_IDS,
@@ -321,6 +322,16 @@ export default function App() {
     async (mode: GenerationMode, refinementInput?: string) => {
       if (!activeRepo || activeRepo.isLoading) return
 
+      // A generated README replaces the whole file, so one that would be cut
+      // short is refused: whatever got cut would be missing from the result.
+      const isRewrite = mode === 'full' && !refinementInput
+      if (isRewrite && activeRepo.readme.trim().length > PROMPT_CHAR_LIMIT) {
+        notify(
+          'This README is too long to rewrite without losing parts of it. You can still suggest a description and topics.',
+        )
+        return
+      }
+
       const job = mode === 'metadata' ? 'metadata' : refinementInput ? 'refine' : 'generate'
       const controller = new AbortController()
       generationRef.current = controller
@@ -334,7 +345,8 @@ export default function App() {
 
         const response = await generateSuggestions(
           {
-            repos: [toGenerationInput(activeRepo.repo, sourceText)],
+            // Refining works from the draft alone, so the original stays out of the request.
+            repos: [toGenerationInput(activeRepo.repo, refinementInput ? '' : sourceText)],
             mode,
             ...(language !== DEFAULT_LANGUAGE ? { language } : {}),
             context: {

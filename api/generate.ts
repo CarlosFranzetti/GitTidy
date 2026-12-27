@@ -36,7 +36,7 @@ type GenerateBody = {
 }
 
 /** Server-side caps. The client truncates too, but a direct caller would not. */
-const README_CHAR_LIMIT = 7000
+const README_CHAR_LIMIT = 30_000
 const REFINEMENT_CHAR_LIMIT = 2000
 /** A refined draft replaces the whole README, so it is refused, never cut short. */
 const REFINE_README_CHAR_LIMIT = 60_000

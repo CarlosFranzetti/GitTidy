@@ -120,3 +120,39 @@ test('generating early waits for the code digest when there is no README', async
 
   expect((await sent).postData()).toContain('digest-marker')
 })
+
+async function serveReadme(page: Page, content: string) {
+  await page.route('**/repos/octocat/gittidy/readme', (route) =>
+    route.fulfill({
+      json: {
+        path: 'README.md',
+        sha: 'abc123',
+        content: Buffer.from(content, 'utf8').toString('base64'),
+      },
+    }),
+  )
+}
+
+test('a long README reaches the AI with its ending intact', async ({ page }) => {
+  await serveReadme(page, `# Long\n\n${'word '.repeat(4000)}\n\n## LAST SECTION`)
+  await page.goto('/')
+  await openRepo(page, 'gittidy')
+
+  const sent = page.waitForRequest('**/api/generate')
+  await page.getByRole('button', { name: 'Generate README' }).click()
+  expect((await sent).postData()).toContain('LAST SECTION')
+})
+
+test('a README too long to send whole is refused, not cut', async ({ page }) => {
+  await serveReadme(page, `# Huge\n\n${'word '.repeat(7000)}`)
+  let requests = 0
+  page.on('request', (request) => {
+    if (request.url().includes('/api/generate')) requests += 1
+  })
+  await page.goto('/')
+  await openRepo(page, 'gittidy')
+  await page.getByRole('button', { name: 'Generate README' }).click()
+
+  await expect(page.getByText(/too long to rewrite/i)).toBeVisible()
+  expect(requests).toBe(0)
+})

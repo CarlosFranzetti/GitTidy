@@ -3,7 +3,7 @@ import type { RepoRecord } from '../../types/repo'
 import { countWords } from './scoring'
 
 /** Mirrors the server-side cap so the request is not rejected for size. */
-export const PROMPT_CHAR_LIMIT = 7000
+export const PROMPT_CHAR_LIMIT = 30_000
 
 export function truncateForPrompt(value: string, limit = PROMPT_CHAR_LIMIT) {
   const trimmed = value.trim()
