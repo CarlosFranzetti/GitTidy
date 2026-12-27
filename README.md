@@ -42,7 +42,8 @@ entirely — faster, and far less likely to hit a rate limit.
 
 ## Features
 
-- Repo health score with a live checklist
+- Repo health score with a live checklist, and the score before and after your drafts
+- Full analysis of each repo: tests, CI, license, committed `.env` files, build output, template READMEs, plus questions whose answers go into every AI draft
 - Independent write choices: README, description, topics, homepage
 - Full-screen README editor with markdown preview
 - Refine in plain English, or translate into 12 languages
@@ -81,7 +82,7 @@ OAuth callback URL: `http://localhost:3000/api/github/oauth/callback`
 | `npm run build` | Type-check and build |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | App, API and tests |
-| `npm test` | 296 unit and component tests |
+| `npm test` | 309 unit and component tests |
 | `npm run test:e2e` | Playwright browser matrix |
 
 ## Tech

@@ -194,3 +194,34 @@ test('an image added on Promote rides in the same pull request and the TidyPack'
   // A PNG's base64 always starts with iVBORw0KGgo.
   expect(blobs.some((blob) => blob.startsWith('iVBORw0KGgo'))).toBe(true)
 })
+
+test('the analysis lists what the repo holds and sends the owner answers with the next draft', async ({ page }) => {
+  let extraNotes = ''
+  await page.route('**/api/generate', async (route) => {
+    extraNotes = (route.request().postDataJSON() as { context?: { extraNotes?: string } }).context?.extraNotes ?? ''
+    return route.fallback()
+  })
+
+  await page.goto('/')
+  await openRepo(page, 'gittidy')
+  await page.getByRole('button', { name: /full analysis/i }).click()
+
+  const dialog = page.getByRole('dialog', { name: /analysis: gittidy/i })
+  await expect(dialog.getByText(/committed environment file: \.env/i)).toBeVisible()
+  await expect(dialog.getByText('1 test file', { exact: true }).first()).toBeVisible()
+  await dialog.getByLabel('What part are you proudest of?').fill('The one-pull-request writer')
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await expect(dialog).toBeHidden()
+
+  await generate(page)
+  expect(extraNotes).toContain('Owner, asked "What part are you proudest of?": The one-pull-request writer')
+  expect(extraNotes).toContain('1 test files')
+  // The drafts raise the score, shown as before → after in the health panel.
+  await expect(page.getByText(/with the current drafts the score would be \d+ out of 100/i)).toBeAttached()
+
+  // Answers survive a reload, on this device.
+  await page.reload()
+  await openRepo(page, 'gittidy')
+  await page.getByRole('button', { name: /full analysis/i }).click()
+  await expect(page.getByLabel('What part are you proudest of?')).toHaveValue('The one-pull-request writer')
+})

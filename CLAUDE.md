@@ -46,7 +46,7 @@ npm run dev:full   # vercel dev, port 3000 (API works)
 npm run build      # tsc -b && vite build
 npm run lint
 npm run typecheck  # app + api + test sources
-npm test           # Vitest, 296 tests
+npm test           # Vitest, 309 tests
 npm run test:e2e   # Playwright browser matrix
 npm run test:all
 ```
@@ -62,7 +62,7 @@ src/
   features/
     github/            API client, response normalisation
     ai/                /api/generate client and types
-    repos/             scoring.ts (single source of truth), prompt.ts, dashboard.ts
+    repos/             scoring.ts (single source of truth), prompt.ts, dashboard.ts, analysis.ts
     promo/             brand.ts (SVG assets), subreddits.ts, preview client
   lib/                 storage, clipboard, theme, fonts, steps, languages
   types/repo.ts        RepoRecord and friends
@@ -117,6 +117,23 @@ Reddit draft. It unlocks with Review because it needs a repo, not a draft.
    `package.json` and docs when there is no README
 5. `/api/generate` → Gemini, falling back to OpenRouter → normalised preview
 6. Confirmation dialog → GitHub write → repo reloaded
+
+### Per-repo analysis
+
+Opening a repo also fetches its file tree (`fetchRepositoryTree`, one call, no
+file contents) and runs `features/repos/analysis.ts`: languages, tests, CI,
+license, committed `.env` files, build output, large files, starter-template
+READMEs. "Full analysis" in the health panel opens `analysis-panel.tsx`, with
+problems by severity, strengths, and questions for the owner.
+
+Answers are stored per repo in localStorage (`gittidy.answers.<owner/name>`) and
+sent with every generation through `context.extraNotes`, together with a short
+fact summary (`analysisNotes`). The server gives that field 1500 characters.
+The analysis never delays the README pane; if the tree call fails, the rules
+that need no files still run.
+
+Once there are drafts, the health panel shows the score now → with the ticked
+drafts applied.
 
 ### Writing: one pull request by default
 

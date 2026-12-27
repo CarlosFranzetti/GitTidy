@@ -6,6 +6,8 @@ import { ReadmeCompare, type ComparePane } from './components/readme-compare'
 import { ReadmeEditor } from './components/readme-editor'
 import { DeployHelp } from './components/deploy-help'
 import { PromoteStep } from './components/promote-step'
+import { AnalysisPanel } from './components/analysis-panel'
+import { analysisNotes, analyzeRepository, type RepoAnalysis } from './features/repos/analysis'
 import type { QueuedAsset } from './features/promo/asset-paths'
 import { openTidyPullRequest, tidyBranchName } from './features/github/pull-request'
 import { buildPullRequestBody, buildTidyPack, tidyPackFileName, type QueuedChange } from './features/tidy/pack'
@@ -24,6 +26,7 @@ import {
   fetchRepositoryContextText,
   fetchRepositoryDetails,
   fetchRepositoryReadme,
+  fetchRepositoryTree,
   fetchViewer,
   GitHubClientError,
   updateRepositoryMetadata,
@@ -50,6 +53,22 @@ const TOKEN_KEY = 'gittidy.github-token'
 const THEME_KEY = 'gittidy.theme'
 const FONT_KEY = 'gittidy.font'
 const LANGUAGE_KEY = 'gittidy.language'
+/** The owner's answers to the analysis questions; the repo's full name is appended. */
+const ANSWERS_KEY_PREFIX = 'gittidy.answers.'
+
+function readAnswers(fullName: string): Record<string, string> {
+  try {
+    const parsed: unknown = JSON.parse(readStored(ANSWERS_KEY_PREFIX + fullName) ?? '{}')
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    return Object.fromEntries(
+      Object.entries(parsed).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
+    )
+  } catch {
+    return {}
+  }
+}
+
+type AnalysisState = { repoId: number; result: RepoAnalysis | null; isLoading: boolean; error: string }
 /** Per-repo style for generated promo images; the repo's full name is appended. */
 const BRAND_KEY_PREFIX = 'gittidy.brand.'
 
@@ -145,6 +164,9 @@ export default function App() {
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null)
   /** Images added from Promote; they ride in the same pull request as the README. */
   const [queuedAssets, setQueuedAssets] = useState<QueuedAsset[]>([])
+  const [analysis, setAnalysis] = useState<AnalysisState | null>(null)
+  const [isAnalysisOpen, setIsAnalysisOpen] = useState(false)
+  const [answers, setAnswers] = useState<Record<string, string>>({})
   /** A pull request is the default: nothing lands on the default branch until the owner merges. */
   const [writeMode, setWriteMode] = useState<WriteMode>('pull-request')
 
@@ -261,6 +283,8 @@ export default function App() {
       setGenerated(null)
       setWriteSelection(NOTHING_SELECTED)
       setQueuedAssets([])
+      setAnalysis({ repoId: repo.id, result: null, isLoading: true, error: '' })
+      setAnswers(readAnswers(repo.fullName))
       setRefinement('')
       setNotes('')
       setPane('current')
@@ -299,6 +323,28 @@ export default function App() {
         setRepos((current) =>
           current.map((item) => (item.id === normalized.id ? normalized : item)),
         )
+
+        // The analysis reads only the file tree, so it never delays the README pane.
+        void fetchRepositoryTree(owner, name, details.default_branch, githubToken, controller.signal)
+          .then((tree) => {
+            if (!isCurrent()) return
+            setAnalysis({
+              repoId: normalized.id,
+              result: analyzeRepository(normalized, tree.entries, readmeText, { isTreeTruncated: tree.isTruncated }),
+              isLoading: false,
+              error: '',
+            })
+          })
+          .catch(() => {
+            if (!isCurrent() || controller.signal.aborted) return
+            setAnalysis({
+              repoId: normalized.id,
+              // Still useful without the tree: description, topics and README rules apply.
+              result: analyzeRepository(normalized, [], readmeText),
+              isLoading: false,
+              error: 'Could not read the file list, so file checks are missing.',
+            })
+          })
 
         // With no README, fall back to a digest of the repo's config and docs
         // so the model has something real to work from.
@@ -358,9 +404,18 @@ export default function App() {
               deployTarget:
                 draftHomepage || activeRepo.repo.homepage || 'Vercel if this is a web app',
               tone: toToneString(tone),
-              extraNotes: notes.trim()
-                ? `User notes: ${notes.trim()}`
-                : 'Do not invent features. Use only the repository metadata and existing README.',
+              extraNotes:
+                [
+                  analysisNotes(
+                    analysis?.repoId === activeRepo.repo.id ? analysis.result : null,
+                    answers,
+                    1100,
+                  ),
+                  notes.trim() ? `User notes: ${notes.trim()}` : '',
+                ]
+                  .filter(Boolean)
+                  .join('\n') ||
+                'Do not invent features. Use only the repository metadata and existing README.',
             },
             ...(refinementInput && generated
               ? { refinementInput, currentReadmeMd: generated.readmeMd }
@@ -422,7 +477,7 @@ export default function App() {
         }
       }
     },
-    [activeRepo, draftHomepage, generated, githubToken, language, notes, notify, tone],
+    [activeRepo, analysis, answers, draftHomepage, generated, githubToken, language, notes, notify, tone],
   )
 
   function toggleSelection(field: keyof WriteSelection) {
@@ -637,6 +692,8 @@ export default function App() {
     setStep('pick')
   }
 
+  const currentAnalysis = activeRepo && analysis?.repoId === activeRepo.repo.id ? analysis : null
+
   // Live score reflecting unsaved drafts, so the health panel responds as you type.
   const liveScore = activeRepo
     ? scoreRepository({
@@ -711,6 +768,8 @@ export default function App() {
             </Card>
           ) : step === 'review' ? (
             <ReviewStep
+              problemCount={currentAnalysis?.result?.problems.length}
+              onOpenAnalysis={() => setIsAnalysisOpen(true)}
               activeRepo={activeRepo}
               generated={generated}
               busy={busy}
@@ -784,6 +843,23 @@ export default function App() {
           )}
         </main>
       )}
+
+      {isAnalysisOpen && activeRepo ? (
+        <AnalysisPanel
+          repoName={activeRepo.repo.name}
+          description={activeRepo.repo.description}
+          analysis={currentAnalysis?.result ?? null}
+          isLoading={currentAnalysis?.isLoading ?? true}
+          error={currentAnalysis?.error ?? ''}
+          answers={answers}
+          onAnswer={(question, answer) => {
+            const next = { ...answers, [question]: answer }
+            setAnswers(next)
+            writeStored(ANSWERS_KEY_PREFIX + activeRepo.repo.fullName, JSON.stringify(next))
+          }}
+          onClose={() => setIsAnalysisOpen(false)}
+        />
+      ) : null}
 
       {expanded && activeRepo ? (
         <ReadmeEditor
@@ -911,6 +987,8 @@ function SignedOut() {
 }
 
 function ReviewStep({
+  problemCount,
+  onOpenAnalysis,
   activeRepo,
   generated,
   busy,
@@ -945,6 +1023,8 @@ function ReviewStep({
   refinement: string
   checklist: RepoRecord['checklist']
   score: number
+  problemCount?: number
+  onOpenAnalysis: () => void
   debugRaw: string | null
   language: Language
   onLanguageChange: (language: Language) => void
@@ -971,7 +1051,14 @@ function ReviewStep({
             the left at xl, where there is room for both. */}
         <div className="grid gap-4 xl:grid-cols-[260px_1fr]">
           <div className="order-2 space-y-3 xl:order-1">
-            <Checklist checklist={checklist} score={score} />
+            <Checklist
+              checklist={checklist}
+              // Once there are drafts: the repo as it is now → with the ticked drafts applied.
+              score={generated ? activeRepo.repo.score : score}
+              scoreAfter={generated ? score : undefined}
+              problemCount={problemCount}
+              onOpenAnalysis={onOpenAnalysis}
+            />
 
             <details className="rounded-2xl border border-slate-200 dark:border-white/10">
               <summary className="flex min-h-11 cursor-pointer list-none items-center px-4 text-sm font-medium">

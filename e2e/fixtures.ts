@@ -99,7 +99,15 @@ export async function mockBackend(page: Page, options: { failAi?: boolean } = {}
       })
     }
     if (url.includes('/git/trees/')) {
-      return route.fulfill({ json: { tree: [] } })
+      return route.fulfill({
+        json: {
+          tree: [
+            { path: 'src/app.ts', type: 'blob', size: 4000 },
+            { path: 'src/app.test.ts', type: 'blob', size: 800 },
+            { path: '.env', type: 'blob', size: 40 },
+          ],
+        },
+      })
     }
 
     const repo = REPOS.find((entry) => url.includes(entry.full_name))
