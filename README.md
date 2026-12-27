@@ -28,6 +28,12 @@ you want. Then tick exactly what to write.
 Every value is shown before you confirm, and anything unticked is left
 untouched. **Nothing reaches GitHub without an explicit confirmation.**
 
+File changes (the README, plus any images you add from Promote) go into **one
+pull request**, so nothing lands on your default branch until you merge it.
+Description, topics and homepage are repo settings, so they change when you
+confirm. **Download TidyPack** gives you a zip of the old and new versions of
+everything you ticked.
+
 Once a repo is tidy, **Promote** shows what people see when you send its link
 and gives you the images and copy to share it. That step never writes to GitHub.
 
@@ -75,7 +81,7 @@ OAuth callback URL: `http://localhost:3000/api/github/oauth/callback`
 | `npm run build` | Type-check and build |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | App, API and tests |
-| `npm test` | 295 unit and component tests |
+| `npm test` | 296 unit and component tests |
 | `npm run test:e2e` | Playwright browser matrix |
 
 ## Tech

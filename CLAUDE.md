@@ -46,7 +46,7 @@ npm run dev:full   # vercel dev, port 3000 (API works)
 npm run build      # tsc -b && vite build
 npm run lint
 npm run typecheck  # app + api + test sources
-npm test           # Vitest, 295 tests
+npm test           # Vitest, 296 tests
 npm run test:e2e   # Playwright browser matrix
 npm run test:all
 ```
@@ -94,9 +94,10 @@ twice on every keystroke.
 and generates a logo, social preview, README banner and Instagram story plus a
 Reddit draft. It unlocks with Review because it needs a repo, not a draft.
 
-- **It never writes to GitHub.** Every asset is a download. GitHub has no public
-  API for the social preview, and a banner commit would need its own
-  confirmation flow. Do not add a write here without one.
+- **It never writes to GitHub by itself.** Each image can be saved, or added to
+  the Apply step's queue with "Add to pull request"; it is only written when the
+  user confirms on Apply, inside the same pull request as the README. GitHub has
+  no public API for the social preview, so that one stays a manual upload.
 - Assets are deterministic SVG built in `features/promo/brand.ts` and rasterised
   to PNG in the browser. User text reaches SVG markup, so it goes through
   `escapeXml`, and stored styles through `sanitizeBrandStyle`. Keep both.
@@ -116,6 +117,22 @@ Reddit draft. It unlocks with Review because it needs a repo, not a draft.
    `package.json` and docs when there is no README
 5. `/api/generate` → Gemini, falling back to OpenRouter → normalised preview
 6. Confirmation dialog → GitHub write → repo reloaded
+
+### Writing: one pull request by default
+
+The Apply step writes files (README and any images queued from Promote) as
+**one pull request**, via `features/github/pull-request.ts`: one commit on a new
+`gittidy/tidy-…` branch, never the default branch, and never workflow files or
+`.git`. Description, topics and homepage are repo settings, not files, so they
+are applied directly at the same confirmation and listed in the pull request.
+"Straight to the default branch" keeps the old direct README commit.
+
+A retry after a half-failed write must not repeat what landed: `pullRequestUrl`
+and `isReadmeWritten` in `requestApply` guard it, and two e2e regressions cover
+both modes.
+
+"Download TidyPack" zips the old and new versions of everything ticked
+(`features/tidy/pack.ts`, `lib/zip.ts`) with `CHANGES.md` and a dated `info.md`.
 
 ### Async safety
 

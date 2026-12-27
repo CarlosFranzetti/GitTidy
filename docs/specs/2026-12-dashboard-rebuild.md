@@ -78,6 +78,7 @@ a queue of approved changes that ships as one pull request per repo.
 ## Done
 
 On branch `claude/dashboard-midnight` (not merged):
+- One pull request per repo from the Apply step (default), with "Straight to the default branch" kept as an option. Images from Promote join the same pull request via "Add to pull request". "Download TidyPack" with `CHANGES.md` and a dated `info.md`.
 - Dashboard home replacing the repo picker: score tiles that filter, search, sortable table (repo, score, fix first, stars, updated), private, archived and fork tags. "Fix first" never claims a README is missing before the repo is opened.
 
 Earlier, merged in #22:

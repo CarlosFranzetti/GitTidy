@@ -69,6 +69,21 @@ export async function mockBackend(page: Page, options: { failAi?: boolean } = {}
       return route.fulfill({ json: { ok: true } })
     }
 
+    // Git data API, used to open a tidy pull request.
+    if (url.includes('/git/ref/heads/')) return route.fulfill({ json: { object: { sha: 'base-sha' } } })
+    if (method === 'GET' && url.includes('/git/commits/')) {
+      return route.fulfill({ json: { tree: { sha: 'base-tree-sha' } } })
+    }
+    if (method === 'POST') {
+      if (url.endsWith('/git/blobs')) return route.fulfill({ json: { sha: 'blob-sha' } })
+      if (url.endsWith('/git/trees')) return route.fulfill({ json: { sha: 'tree-sha' } })
+      if (url.endsWith('/git/commits')) return route.fulfill({ json: { sha: 'commit-sha' } })
+      if (url.endsWith('/git/refs')) return route.fulfill({ json: { ref: 'refs/heads/gittidy/tidy' } })
+      if (url.endsWith('/pulls')) {
+        return route.fulfill({ json: { html_url: 'https://github.com/octocat/gittidy/pull/1', number: 1 } })
+      }
+    }
+
     if (url.includes('/user/repos')) {
       return route.fulfill({ json: REPOS })
     }

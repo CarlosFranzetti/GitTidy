@@ -15,6 +15,7 @@ import {
 import { fetchLinkPreview, type LinkPreview } from '../features/promo/preview-client'
 import { downloadBlob, rasterizeSvg, svgToDataUrl } from '../features/promo/rasterize'
 import { draftRedditPost, suggestSubreddits } from '../features/promo/subreddits'
+import { ASSET_REPO_PATHS, type QueuedAsset } from '../features/promo/asset-paths'
 import { copyText } from '../lib/clipboard'
 import type { ToastTone } from './toast'
 
@@ -46,7 +47,11 @@ type Props = {
   onStyleChange: (style: BrandStyle) => void
   onBack: () => void
   notify: (message: string, tone?: ToastTone) => void
+  /** Adds an image to the Apply step's pull request. Never writes by itself. */
+  onQueueAsset?: (asset: QueuedAsset) => void
+  queuedPaths?: string[]
 }
+
 
 /**
  * Step four: everything a repo needs once it is tidy and ready to be shared.
@@ -55,7 +60,16 @@ type Props = {
  * public API at all, so every asset is a download plus the exact place to put
  * it, which keeps this step outside the confirmation-before-write rule.
  */
-export function PromoteStep({ repo, token, style, onStyleChange, onBack, notify }: Props) {
+export function PromoteStep({
+  repo,
+  token,
+  style,
+  onStyleChange,
+  onBack,
+  notify,
+  onQueueAsset,
+  queuedPaths = [],
+}: Props) {
   const [tab, setTab] = useState<Tab>('links')
   const [subredditIndex, setSubredditIndex] = useState(0)
   /** The user's own images, by slot. Session only: object URLs do not survive a reload. */
@@ -124,6 +138,18 @@ export function PromoteStep({ repo, token, style, onStyleChange, onBack, notify 
     }
   }
 
+  async function queue(kind: AssetKind) {
+    if (!onQueueAsset) return
+    try {
+      const own = custom[kind]
+      const blob = own ? await (await fetch(own)).blob() : await rasterizeSvg(svgs[kind], kind)
+      onQueueAsset({ ...ASSET_REPO_PATHS[kind], bytes: new Uint8Array(await blob.arrayBuffer()) })
+      notify(`${ASSET_REPO_PATHS[kind].label} added to the pull request on the Apply step.`, 'success')
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Could not prepare the image.')
+    }
+  }
+
   function upload(kind: AssetKind, file: File | undefined) {
     if (!file) return
     if (!file.type.startsWith('image/')) {
@@ -160,6 +186,8 @@ export function PromoteStep({ repo, token, style, onStyleChange, onBack, notify 
       onUpload={(file) => upload(kind, file)}
       onClear={() => clearUpload(kind)}
       onSave={() => void save(kind)}
+      onQueue={onQueueAsset ? () => void queue(kind) : undefined}
+      isQueued={queuedPaths.includes(ASSET_REPO_PATHS[kind].path)}
     />
   )
 
@@ -575,11 +603,15 @@ function SlotControls({
   onUpload,
   onClear,
   onSave,
+  onQueue,
+  isQueued,
 }: {
   hasCustom: boolean
   onUpload: (file: File | undefined) => void
   onClear: () => void
   onSave: () => void
+  onQueue?: () => void
+  isQueued?: boolean
 }) {
   const input = useRef<HTMLInputElement>(null)
 
@@ -600,6 +632,11 @@ function SlotControls({
       <Button onClick={() => input.current?.click()}>{hasCustom ? 'Replace' : 'Use my own'}</Button>
       {hasCustom ? <Button onClick={onClear}>Use generated</Button> : null}
       <Button onClick={onSave}>Save image</Button>
+      {onQueue ? (
+        <Button onClick={onQueue} aria-pressed={isQueued}>
+          {isQueued ? 'Update in pull request' : 'Add to pull request'}
+        </Button>
+      ) : null}
     </div>
   )
 }

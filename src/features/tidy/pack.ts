@@ -72,7 +72,11 @@ export function buildPullRequestBody(repoFullName: string, changes: QueuedChange
  * Everything that changed, old and new, as zip entries:
  * `before/<path>`, `after/<path>` and a CHANGES.md summary.
  */
-export function buildTidyPack(repoFullName: string, changes: QueuedChange[]): ZipEntry[] {
+export function buildTidyPack(
+  repoFullName: string,
+  changes: QueuedChange[],
+  now = new Date(),
+): ZipEntry[] {
   const entries: ZipEntry[] = []
   const settings: string[] = []
 
@@ -96,5 +100,16 @@ export function buildTidyPack(repoFullName: string, changes: QueuedChange[]): Zi
     '',
   ].join('\n')
 
-  return [{ path: 'CHANGES.md', data: bytes(summary) }, ...entries]
+  const info = [
+    `# Archive info`,
+    '',
+    `- Repository: ${repoFullName}`,
+    `- Made: ${now.toISOString().slice(0, 10)} with GitTidy (https://git-tidy.vercel.app)`,
+    `- Changes: ${changes.length}`,
+    '',
+    'The contents reflect what was approved in GitTidy at that moment, whether or not it was then written to GitHub.',
+    '',
+  ].join('\n')
+
+  return [{ path: 'CHANGES.md', data: bytes(summary) }, { path: 'info.md', data: bytes(info) }, ...entries]
 }

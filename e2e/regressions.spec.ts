@@ -71,6 +71,7 @@ test('retrying after a half-failed write does not write the README twice', async
   await openRepo(page, 'gittidy')
   await generate(page)
   await page.getByRole('button', { name: /choose changes/i }).click()
+  await page.getByRole('radio', { name: /straight to the default branch/i }).check()
   await page.getByRole('button', { name: /review & apply/i }).click()
 
   const dialog = page.getByRole('dialog')
@@ -80,6 +81,39 @@ test('retrying after a half-failed write does not write the README twice', async
   await dialog.getByRole('button', { name: /^apply/i }).click()
   await expect(dialog).toBeHidden()
   expect(readmeWrites).toBe(1)
+  expect(patches).toBe(2)
+})
+
+test('retrying after a half-failed pull request write does not open a second pull request', async ({ page }) => {
+  let pulls = 0
+  let patches = 0
+  await page.route('https://api.github.com/repos/**', async (route) => {
+    const request = route.request()
+    if (request.method() === 'POST' && request.url().endsWith('/pulls')) {
+      pulls += 1
+      return route.fulfill({ json: { html_url: 'https://github.com/octocat/gittidy/pull/9', number: 9 } })
+    }
+    if (request.method() === 'PATCH') {
+      patches += 1
+      return route.fulfill({ status: patches === 1 ? 500 : 200, json: {} })
+    }
+    return route.fallback()
+  })
+
+  await page.goto('/')
+  await openRepo(page, 'gittidy')
+  await generate(page)
+  await page.getByRole('button', { name: /choose changes/i }).click()
+  await page.getByRole('button', { name: /review & apply/i }).click()
+
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText(/nothing reaches the default branch until you merge it/i)).toBeVisible()
+  await dialog.getByRole('button', { name: /^apply/i }).click()
+  await expect(page.getByText(/pull request is open .*pull\/9.*, but the rest failed/i)).toBeVisible()
+
+  await dialog.getByRole('button', { name: /^apply/i }).click()
+  await expect(dialog).toBeHidden()
+  expect(pulls).toBe(1)
   expect(patches).toBe(2)
 })
 
@@ -119,4 +153,44 @@ test('generating early waits for the code digest when there is no README', async
   await page.getByRole('button', { name: 'Generate README' }).click()
 
   expect((await sent).postData()).toContain('digest-marker')
+})
+
+test('an image added on Promote rides in the same pull request and the TidyPack', async ({ page }) => {
+  const blobs: string[] = []
+  let treePaths: string[] = []
+  await page.route('https://api.github.com/repos/**', async (route) => {
+    const request = route.request()
+    if (request.method() === 'POST' && request.url().endsWith('/git/blobs')) {
+      blobs.push(String((request.postDataJSON() as { content: string }).content).slice(0, 12))
+    }
+    if (request.method() === 'POST' && request.url().endsWith('/git/trees')) {
+      treePaths = (request.postDataJSON() as { tree: Array<{ path: string }> }).tree.map((entry) => entry.path)
+    }
+    return route.fallback()
+  })
+
+  await page.goto('/')
+  await openRepo(page, 'gittidy')
+  await generate(page)
+  await page.getByRole('button', { name: /promote/i }).click()
+  await page.getByRole('tab', { name: 'Images' }).click()
+  await page.getByRole('button', { name: 'Add to pull request' }).first().click()
+  await expect(page.getByRole('button', { name: 'Update in pull request' }).first()).toBeVisible()
+
+  await page.getByRole('button', { name: /apply/i }).first().click()
+  await expect(page.getByText('Adds docs/brand/logo.png, from the Promote step')).toBeVisible()
+
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download TidyPack' }).click()
+  expect((await download).suggestedFilename()).toBe('gittidy-TidyPack.zip')
+
+  await page.getByRole('button', { name: /review & apply/i }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('docs/brand/logo.png → added, in a pull request')).toBeVisible()
+  await dialog.getByRole('button', { name: /^apply/i }).click()
+  await expect(dialog).toBeHidden()
+
+  expect(treePaths.sort()).toEqual(['README.md', 'docs/brand/logo.png'])
+  // A PNG's base64 always starts with iVBORw0KGgo.
+  expect(blobs.some((blob) => blob.startsWith('iVBORw0KGgo'))).toBe(true)
 })

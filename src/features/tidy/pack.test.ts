@@ -25,14 +25,22 @@ describe('buildTidyPack', () => {
   const paths = entries.map((entry) => entry.path)
 
   it('keeps old and new files side by side at their repo paths', () => {
-    expect(paths).toEqual(['CHANGES.md', 'before/README.md', 'after/README.md', 'after/docs/banner.png'])
-    expect(decode(entries[1].data)).toBe('# Old')
-    expect(decode(entries[2].data)).toBe('# New')
-    expect([...entries[3].data]).toEqual([1, 2, 3])
+    expect(paths).toEqual(['CHANGES.md', 'info.md', 'before/README.md', 'after/README.md', 'after/docs/banner.png'])
+    expect(decode(entries[2].data)).toBe('# Old')
+    expect(decode(entries[3].data)).toBe('# New')
+    expect([...entries[4].data]).toEqual([1, 2, 3])
   })
 
   it('has no before copy for a file that did not exist', () => {
     expect(paths).not.toContain('before/docs/banner.png')
+  })
+
+  it('dates the archive in info.md', () => {
+    const pack = buildTidyPack('octo/demo', CHANGES, new Date('2026-12-28T10:00:00Z'))
+    const info = decode(pack[1].data)
+    expect(info).toContain('Repository: octo/demo')
+    expect(info).toContain('Made: 2026-12-28')
+    expect(info).toContain('Changes: 3')
   })
 
   it('records settings in the summary, since they are not files', () => {
@@ -46,7 +54,7 @@ describe('buildTidyPack', () => {
     const pack = buildTidyPack('octo/demo', [
       { kind: 'file', path: '../../evil.sh', label: 'x', before: null, after: 'x' },
     ])
-    expect(pack[1].path).toBe('after/evil.sh')
+    expect(pack[2].path).toBe('after/evil.sh')
   })
 })
 
