@@ -7,7 +7,10 @@ export default function handler(request: VercelRequest, response: VercelResponse
   const clientId = readEnvValue('GITHUB_CLIENT_ID')
 
   if (!clientId) {
-    return response.status(500).send('GITHUB_CLIENT_ID is not configured.')
+    // Sent back to the app rather than left on a bare error page, the same way
+    // the callback reports its failures.
+    const message = 'Sign-in is not set up on this deployment: GITHUB_CLIENT_ID is missing.'
+    return response.redirect(`/#error=${encodeURIComponent(message)}`)
   }
 
   const secure = isHttps(request)
