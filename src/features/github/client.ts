@@ -24,6 +24,9 @@ function buildHeaders(token: string): HeadersInit {
   }
 }
 
+// Reads pass `cache: 'no-store'`. GitHub marks responses cacheable for 60s, so
+// the reload after a write would otherwise show the old README and keep its old
+// SHA, and the next write would fail with a 409.
 async function requestJson<T>(
   path: string,
   token: string,
@@ -31,6 +34,7 @@ async function requestJson<T>(
 ): Promise<T> {
   const response = await fetch(`${GITHUB_API_BASE}${path}`, {
     headers: buildHeaders(token),
+    cache: 'no-store',
     signal,
   })
 
@@ -70,6 +74,7 @@ export async function fetchRepositoryReadme(
 ) {
   const response = await fetch(`${GITHUB_API_BASE}/repos/${owner}/${repo}/readme`, {
     headers: buildHeaders(token),
+    cache: 'no-store',
     signal,
   })
 
@@ -117,7 +122,7 @@ export async function updateRepositoryReadme(input: {
     throw new GitHubClientError(resolveErrorMessage(response.status), response.status)
   }
 
-  return response.json() as Promise<unknown>
+  return response.json() as Promise<{ content?: { path?: string; sha?: string } }>
 }
 
 /**
@@ -188,6 +193,7 @@ export async function fetchReadmeContent(
       ...buildHeaders(token),
       Accept: 'application/vnd.github.raw+json',
     },
+    cache: 'no-store',
     signal,
   })
 
