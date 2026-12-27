@@ -1,4 +1,4 @@
-import type { VercelRequest } from '@vercel/node'
+import type { VercelRequest } from './vercel.js'
 
 function header(request: VercelRequest, name: string): string | undefined {
   const value = request.headers[name]

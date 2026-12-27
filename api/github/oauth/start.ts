@@ -1,4 +1,4 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node'
+import type { VercelRequest, VercelResponse } from '../../_lib/vercel.js'
 import { randomUUID } from 'node:crypto'
 import { readEnvValue } from '../../_lib/env.js'
 import { isHttps, resolveBaseUrl, stateCookieName } from '../../_lib/oauth.js'
