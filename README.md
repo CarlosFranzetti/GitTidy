@@ -16,14 +16,23 @@ parts you tick.
 
 ## How it works
 
-**Pick → Review → Apply → Promote.** One screen each.
+**Start on the dashboard:** every repo you can reach, public and private, scored
+with the one thing to fix first. Filter by what needs work, has no live link or
+is ready, search, and sort any column.
 
-Pick a repo (scored 0–100, worst first). Review the current README against the
-generated one — tap either to open it full screen, and edit the draft by hand if
+**Then Review → Apply → Promote**, one screen each, for the repo you pick.
+
+Review the current README against the generated one: tap either to open it full screen, and edit the draft by hand if
 you want. Then tick exactly what to write.
 
 Every value is shown before you confirm, and anything unticked is left
 untouched. **Nothing reaches GitHub without an explicit confirmation.**
+
+File changes (the README, plus any images you add from Promote) go into **one
+pull request**, so nothing lands on your default branch until you merge it.
+Description, topics and homepage are repo settings, so they change when you
+confirm. **Download TidyPack** gives you a zip of the old and new versions of
+everything you ticked.
 
 Once a repo is tidy, **Promote** shows what people see when you send its link
 and gives you the images and copy to share it. That step never writes to GitHub.
@@ -33,7 +42,8 @@ entirely — faster, and far less likely to hit a rate limit.
 
 ## Features
 
-- Repo health score with a live checklist
+- Repo health score with a live checklist, and the score before and after your drafts
+- Full analysis of each repo: tests, CI, license, committed `.env` files, build output, template READMEs, plus questions whose answers go into every AI draft
 - Independent write choices: README, description, topics, homepage
 - Full-screen README editor with markdown preview
 - Refine in plain English, or translate into 12 languages
@@ -72,7 +82,7 @@ OAuth callback URL: `http://localhost:3000/api/github/oauth/callback`
 | `npm run build` | Type-check and build |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | App, API and tests |
-| `npm test` | 281 unit and component tests |
+| `npm test` | 309 unit and component tests |
 | `npm run test:e2e` | Playwright browser matrix |
 
 ## Tech

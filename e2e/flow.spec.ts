@@ -48,6 +48,9 @@ test('walks pick → review → apply and confirms before writing', async ({ pag
   await dialog.getByRole('button', { name: /^apply/i }).click()
   await expect(dialog).toBeHidden()
   expect(writes.length).toBeGreaterThan(0)
+  // The README went into a pull request, not straight onto the default branch.
+  expect(writes.some((write) => write.includes('/contents/'))).toBe(false)
+  await expect(page.getByText(/pull request opened: https:\/\/github\.com\/octocat\/gittidy\/pull\/1/i)).toBeVisible()
 })
 
 test('cancelling the confirmation writes nothing', async ({ page }) => {

@@ -1,6 +1,6 @@
 # GitTidy rebuild: dashboard, AI rewrite, one pull request per repo
 
-Status: **planning**. Collected from the owner's answers of 11 to 13 December 2026.
+Status: **in progress**. Look chosen 27 December: **A Midnight**, built inside GitTidy itself (no new repo, no rename). Collected from the owner's answers of 11 to 13 December 2026.
 Nothing here is built yet except what "Done" says.
 
 GitTidy moves from a one-repo step flow to a dashboard of every repo the user can
@@ -77,6 +77,13 @@ a queue of approved changes that ships as one pull request per repo.
 
 ## Done
 
+On branch `claude/dashboard-midnight` (not merged):
+- Per-repo analysis from the file tree (languages, tests, CI, license, committed `.env`, build output, large files, template README), shown by severity in "Full analysis", with questions for the owner whose answers feed every AI draft. Score shown now → with ticked drafts.
+- One pull request per repo from the Apply step (default), with "Straight to the default branch" kept as an option. Images from Promote join the same pull request via "Add to pull request". "Download TidyPack" with `CHANGES.md` and a dated `info.md`.
+- Dashboard home replacing the repo picker: score tiles that filter, search, sortable table (repo, score, fix first, stars, updated), private, archived and fork tags. "Fix first" never claims a README is missing before the repo is opened.
+
+Earlier, merged in #22:
+
 On branch `claude/tidy-pr-and-pack` (not merged):
 - `openTidyPullRequest`: one commit, one branch, one pull request; refuses workflow files and `.git`.
 - `buildTidyPack` and a dependency-free zip writer.
@@ -84,7 +91,6 @@ On branch `claude/tidy-pr-and-pack` (not merged):
 
 ## Open questions
 
-- Which look: A Midnight, B Daylight, C Arcade, or a mix?
 - May the app's state be split out of `App.tsx` into a few modules? Invisible to users, needed for the dashboard's size.
 - Similar-projects search: acceptable to ask users for a search API key when their AI provider cannot search?
 - The archive tag `archive-v1` at commit 126c37c: create it?

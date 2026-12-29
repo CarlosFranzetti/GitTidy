@@ -41,6 +41,8 @@ const REFINEMENT_CHAR_LIMIT = 2000
 /** A refined draft replaces the whole README, so it is refused, never cut short. */
 const REFINE_README_CHAR_LIMIT = 60_000
 const FIELD_CHAR_LIMIT = 400
+/** Extra notes carry the repo analysis and the owner's answers, so they get more room. */
+const NOTES_CHAR_LIMIT = 1500
 
 export default async function handler(
   request: VercelRequest,
@@ -169,7 +171,7 @@ function buildPrompts(body: GenerateBody) {
     ? [
         `Repo name: ${clamp(repo.fullName || repo.name, 200) || 'Unknown'}`,
         `Refinement instructions: ${clamp(body.refinementInput, REFINEMENT_CHAR_LIMIT)}`,
-        `Extra context: ${clamp(context.extraNotes, FIELD_CHAR_LIMIT) || 'None'}`,
+        `Extra context: ${clamp(context.extraNotes, NOTES_CHAR_LIMIT) || 'None'}`,
         fenceUntrusted('Current README', clamp(body.currentReadmeMd, REFINE_README_CHAR_LIMIT)),
       ].join('\n')
     : [
@@ -182,7 +184,7 @@ function buildPrompts(body: GenerateBody) {
         `Audience: ${clamp(context.audience, FIELD_CHAR_LIMIT) || 'students, recruiters, collaborators, and indie builders'}`,
         `Deploy target: ${clamp(context.deployTarget, FIELD_CHAR_LIMIT) || 'Infer if possible.'}`,
         `Tone: ${clamp(context.tone, 120) || 'fun, clear, student-builder friendly'}`,
-        `Extra notes: ${clamp(context.extraNotes, FIELD_CHAR_LIMIT) || 'None'}`,
+        `Extra notes: ${clamp(context.extraNotes, NOTES_CHAR_LIMIT) || 'None'}`,
         fenceUntrusted(
           'Existing README or code analysis',
           clamp(repo.existingReadme, README_CHAR_LIMIT),

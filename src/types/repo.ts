@@ -33,6 +33,12 @@ export type RepoRecord = {
   topics: string[]
   defaultBranch: string
   readmeWordCount: number
+  /** Optional so records built before these fields existed stay valid. */
+  stars?: number
+  isArchived?: boolean
+  isFork?: boolean
+  /** False until the repo is opened: the repo list call carries no README. */
+  isReadmeChecked?: boolean
   score: number
   scoreBreakdown: RepoScoreBreakdown
   checklist: ScoreChecklist
