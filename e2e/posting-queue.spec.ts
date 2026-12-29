@@ -1,0 +1,21 @@
+import { expect, test } from '@playwright/test'
+
+test('posting queue isolates drafts and invalidates status after edits', async ({ page }) => {
+  await page.goto('/share.html#repo=example%2Fone&description=%3Cb%3E')
+  const draft = page.locator('textarea').first()
+  const stage = page.locator('select').first()
+  await expect(page.locator('textarea')).toHaveCount(4)
+  await expect(page.locator('b')).toHaveCount(0)
+  await draft.fill('Revised copy')
+  await stage.selectOption('Ready')
+  await page.reload()
+  await expect(stage).toHaveValue('Ready')
+  await expect(draft).toHaveValue('Revised copy')
+  await draft.fill('New draft')
+  await expect(stage).toHaveValue('Draft')
+  await page.locator('#repo').fill('example/two')
+  await page.getByText('Load queue').click()
+  await expect(draft).toHaveValue(/example\/two/)
+  await page.goto('/share.html#repo=../bad')
+  await expect(page.locator('textarea')).toHaveCount(0)
+})
