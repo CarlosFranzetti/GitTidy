@@ -17,6 +17,10 @@ test('scan, print, restore scores and export a missing file without AI', async (
   await expect(page.locator('body')).toHaveAttribute('data-printed', '3')
   await page.reload()
   await page.getByRole('button', { name: 'Health matrix' }).click()
+  if ((page.viewportSize()?.width ?? 1024) < 640) {
+    await page.getByText(/Columns \(3\) · Phone/).click()
+    await page.getByLabel('Logo', { exact: true }).check()
+  }
   await expect(page.getByLabel('Missing', { exact: true }).first()).toBeAttached()
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThan(3)
   await page
@@ -59,6 +63,10 @@ test('snapshot remains local across review and six art files can be exported', a
       }),
     ),
   })
+  if ((page.viewportSize()?.width ?? 1024) < 640 && !(await page.getByText('Vercel READY').count())) {
+    await page.getByText(/Columns \(3\) · Phone/).click()
+    await page.getByLabel('Deploy', { exact: true }).check()
+  }
   await expect(page.getByText('Vercel READY')).toBeVisible()
   await page
     .getByRole('button', { name: /gittidy/i })
