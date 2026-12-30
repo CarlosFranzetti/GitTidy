@@ -1,8 +1,8 @@
-import { Fragment, useEffect, useRef } from 'react'
+import { Fragment, useEffect, useRef, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { fetchRepositoryReadme, fetchRepositoryTree, GitHubClientError } from '../features/github/client'
 import { countWords } from '../features/repos/scoring'
-import { columns, files, reportFor, readSnapshot, type Report } from '../features/repos/health'
+import { files, reportFor, readSnapshot, type Report } from '../features/repos/health'
 import type { Scan } from '../lib/scans'
 import { Detail } from './health-detail'
 import { Markdown } from './markdown'
@@ -21,6 +21,16 @@ import {
   type DashboardSort,
 } from '../features/repos/dashboard'
 import { Button, Muted, Spinner, TextField } from './ui'
+import { readStored, writeStored } from '../lib/storage'
+import { availableColumns, clampColumnWidth, COLUMN_PREFERENCES_KEY, defaultLayout, fitColumns, MAX_WIDTH, readColumnPreferences, type Column, type ColumnLayout, type LayoutKey } from '../features/repos/dashboard-columns'
+
+const PHONE_QUERY = '(max-width: 639px)'
+const phoneSnapshot = () => window.matchMedia(PHONE_QUERY).matches
+function subscribePhone(listener: () => void) {
+  const media = window.matchMedia(PHONE_QUERY)
+  media.addEventListener('change', listener)
+  return () => media.removeEventListener('change', listener)
+}
 
 type Props = {
   snapshot?: Map<string, Report>
@@ -73,14 +83,6 @@ const TILES: Array<{
   },
 ]
 
-const COLUMNS: Array<{ sort: DashboardSort | null; label: string; className?: string }> = [
-  { sort: 'name', label: 'Repo' },
-  { sort: 'score', label: 'Score', className: 'w-36' },
-  { sort: null, label: 'Fix first' },
-  { sort: 'stars', label: 'Stars', className: 'text-right' },
-  { sort: 'updated', label: 'Updated' },
-]
-
 /**
  * The signed-in home screen: every repo the user can reach, scored, filterable
  * and sortable. Choosing a repo opens the quick-tidy steps for it.
@@ -109,6 +111,37 @@ export function RepoDashboard({
   )
 
   const [wide, setWide] = useState(!!snapshot)
+  const phone = useSyncExternalStore(subscribePhone, phoneSnapshot, () => false)
+  const layoutKey: LayoutKey = `${wide ? 'matrix' : 'compact'}-${phone ? 'phone' : 'desktop'}`
+  const [preferences, setPreferences] = useState(() => readColumnPreferences(readStored(COLUMN_PREFERENCES_KEY)))
+  const layout = preferences[layoutKey] ?? defaultLayout(layoutKey)
+  const [tableHost, setTableHost] = useState<HTMLDivElement | null>(null)
+  const [tableSpace, setTableSpace] = useState(0)
+  const visibleColumns = fitColumns(layoutKey, layout, tableSpace)
+  const [resizeTarget, setResizeTarget] = useState('repo')
+  const resizeSelection = visibleColumns.find(({ id }) => id === resizeTarget) ?? visibleColumns[0]
+  const drag = useRef<{ id: string; startX: number; startWidth: number } | null>(null)
+  useEffect(() => { writeStored(COLUMN_PREFERENCES_KEY, JSON.stringify(preferences)) }, [preferences])
+  useEffect(() => {
+    if (!tableHost || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(([entry]) => setTableSpace(entry.contentRect.width))
+    observer.observe(tableHost)
+    return () => observer.disconnect()
+  }, [tableHost])
+  function changeLayout(update: (current: ColumnLayout) => ColumnLayout) {
+    setPreferences((current) => ({ ...current, [layoutKey]: update(current[layoutKey] ?? defaultLayout(layoutKey)) }))
+  }
+  function resizeColumn(column: Column, width: number) {
+    changeLayout((current) => ({ ...current, widths: { ...current.widths, [column.id]: clampColumnWidth(column, width) } }))
+  }
+  function resetWidth(column: Column) {
+    changeLayout((current) => {
+      const widths = { ...current.widths }
+      delete widths[column.id]
+      return { ...current, widths }
+    })
+  }
+
   const [extra, setExtra] = useState('')
   const [open, setOpen] = useState<number>()
   const [facet, setFacet] = useState('All')
@@ -348,6 +381,36 @@ export function RepoDashboard({
         <span>
           {shown.length} of {repos.length}
         </span>
+        {!visibleColumns.some((column) => extra ? column.health === extra : column.sort === sort) && (
+          <span className="text-xs">Sorted by {extra || (sort === 'name' ? 'Repo' : sort)} ({ascending ? 'ascending' : 'descending'})</span>
+        )}
+        <details className="basis-full rounded-xl border border-slate-300/70 px-3 dark:border-white/15">
+          <summary className="min-h-11 cursor-pointer py-3 font-semibold">Columns ({visibleColumns.length}) · {phone ? 'Phone' : 'Desktop'}</summary>
+          <p className="mb-2 text-xs">Choose visible columns. Drag a header edge or use the arrow keys on its resize handle. Changes are saved on this device.</p>
+          <div className="grid grid-cols-2 gap-x-3 sm:grid-cols-3 lg:grid-cols-4">
+            {availableColumns(layoutKey).map((column) => (
+              <label key={column.id} className="flex min-h-11 min-w-0 items-center gap-2 text-sm">
+                <input type="checkbox" checked={layout.visible.includes(column.id)} disabled={column.id === 'repo'}
+                  onChange={(event) => {
+                    const checked = event.target.checked
+                    changeLayout((current) => ({ ...current, visible: checked ? [...current.visible, column.id] : current.visible.filter((id) => id !== column.id) }))
+                  }} />
+                <span className="break-words">{column.label}</span>
+              </label>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pb-2">
+            <label className="flex min-h-11 items-center gap-2 text-sm">
+              <span>Resize</span>
+              <select className="min-h-11 max-w-36 rounded-lg border border-slate-400/50 bg-[var(--app-bg)] px-2" value={resizeSelection.id} onChange={(event) => setResizeTarget(event.target.value)} aria-label="Column to resize">
+                {visibleColumns.map((column) => <option key={column.id} value={column.id}>{column.label}</option>)}
+              </select>
+            </label>
+            <Button aria-label="Narrow selected column" onClick={() => resizeColumn(resizeSelection, resizeSelection.actualWidth - 16)}>−</Button>
+            <Button aria-label="Widen selected column" onClick={() => resizeColumn(resizeSelection, resizeSelection.actualWidth + 16)}>+</Button>
+            <Button onClick={() => changeLayout(() => defaultLayout(layoutKey))}>Reset columns</Button>
+          </div>
+        </details>
         <details className="basis-full">
           <summary className="cursor-pointer py-2 font-semibold">Scan, import &amp; print</summary>
           {actions(shown)}
@@ -433,7 +496,7 @@ export function RepoDashboard({
               </span>
             </span>
           )}
-          Scroll for more columns. ✓ Present · × Missing · — Unknown. Live health measures file hygiene and
+          Choose columns above or scroll the table for more. ✓ Present · × Missing · — Unknown. Live health measures file hygiene and
           test coverage signals. Completeness measures presentation and supporting files. Overall averages
           both. Stack and database are inferred from filenames. Vercel states and npm counts require a
           snapshot.
@@ -448,58 +511,51 @@ export function RepoDashboard({
           <Muted>No repos match. Clear the search or pick another tile.</Muted>
         </p>
       ) : (
-        // Wide on purpose: on a phone the table scrolls inside its own box, never the page.
-        <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white dark:border-white/[0.08] dark:bg-white/[0.03]">
-          <table className={`w-full border-collapse text-sm ${wide ? 'min-w-[960px]' : 'compact-health'}`}>
+        <div ref={setTableHost} className="min-w-0 overflow-x-auto rounded-2xl border border-slate-200 bg-white dark:border-white/[0.08] dark:bg-white/[0.03]" data-testid="dashboard-table-scroll">
+          <table className="dashboard-table border-collapse text-sm" style={{ width: visibleColumns.reduce((sum, column) => sum + column.actualWidth, 0) }}>
+            <colgroup>
+              {visibleColumns.map((column) => <col key={column.id} style={{ width: column.actualWidth }} />)}
+            </colgroup>
             <thead>
               <tr className="text-left text-xs text-slate-600 dark:text-slate-400">
-                {COLUMNS.map((column) => (
-                  <th
-                    key={column.label}
-                    scope="col"
-                    className={`px-3 font-semibold ${column.className ?? ''}`}
-                    aria-sort={
-                      !extra && column.sort && column.sort === sort
-                        ? ascending
-                          ? 'ascending'
-                          : 'descending'
-                        : undefined
-                    }
-                  >
-                    {column.sort ? (
-                      <button
-                        type="button"
-                        onClick={() => sortBy(column.sort as DashboardSort)}
-                        className="inline-flex min-h-11 items-center gap-1 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
-                      >
-                        {column.label}
-                        <span aria-hidden="true" className="text-[10px]">
-                          {!extra && column.sort === sort ? (ascending ? '▲' : '▼') : ''}
-                        </span>
-                      </button>
-                    ) : (
-                      <span className="inline-flex min-h-11 items-center">{column.label}</span>
-                    )}
-                  </th>
-                ))}
-                {wide &&
-                  columns.map((key) => (
-                    <th
-                      scope="col"
-                      key={key}
-                      aria-sort={extra === key ? (ascending ? 'ascending' : 'descending') : 'none'}
-                    >
-                      <button
-                        className="min-h-11 whitespace-nowrap px-2"
-                        onClick={() => {
-                          setExtra(key)
-                          setAscending(extra === key ? !ascending : false)
+                {visibleColumns.map((column) => {
+                  const sorted = column.health ? extra === column.health : !extra && !!column.sort && column.sort === sort
+                  const sortable = !!column.sort || !!column.health
+                  return (
+                    <th key={column.id} scope="col" className="relative pl-2 pr-5 font-semibold" aria-sort={sorted ? (ascending ? 'ascending' : 'descending') : sortable ? 'none' : undefined}>
+                      {sortable ? (
+                        <button type="button" className="inline-flex min-h-11 max-w-full items-center gap-1 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                          onClick={() => {
+                            if (column.sort) sortBy(column.sort)
+                            else if (column.health) { setExtra(column.health); setAscending(extra === column.health ? !ascending : false) }
+                          }}>
+                          <span className="min-w-0 [overflow-wrap:anywhere]">{column.label}</span>
+                          {sorted && <span aria-hidden="true" className="text-[10px]">{ascending ? '▲' : '▼'}</span>}
+                        </button>
+                      ) : <span className="inline-flex min-h-11 items-center">{column.label}</span>}
+                      <span role="separator" tabIndex={0} aria-orientation="vertical" aria-label={`Resize ${column.label} column`} aria-valuemin={column.min} aria-valuemax={MAX_WIDTH} aria-valuenow={column.actualWidth}
+                        className="dashboard-resize-handle"
+                        onPointerDown={(event) => {
+                          if (event.button !== 0) return
+                          event.preventDefault()
+                          event.currentTarget.setPointerCapture(event.pointerId)
+                          drag.current = { id: column.id, startX: event.clientX, startWidth: column.actualWidth }
                         }}
-                      >
-                        {key} {extra === key ? (ascending ? '↑' : '↓') : ''}
-                      </button>
+                        onPointerMove={(event) => {
+                          const active = drag.current
+                          if (active?.id === column.id && event.currentTarget.hasPointerCapture(event.pointerId)) resizeColumn(column, active.startWidth + event.clientX - active.startX)
+                        }}
+                        onLostPointerCapture={() => { drag.current = null }}
+                        onDoubleClick={() => resetWidth(column)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                            event.preventDefault()
+                            resizeColumn(column, column.actualWidth + (event.key === 'ArrowRight' ? 16 : -16))
+                          } else if (event.key === 'Home') { event.preventDefault(); resetWidth(column) }
+                        }} />
                     </th>
-                  ))}
+                  )
+                })}
               </tr>
             </thead>
             <tbody>
@@ -510,47 +566,48 @@ export function RepoDashboard({
                       repo.id === activeRepoId ? 'bg-violet-50 dark:bg-violet-500/10' : ''
                     }`}
                   >
-                    <td className="px-3 py-2">
-                      <button
-                        type="button"
-                        onClick={() => onSelect(repo)}
-                        className="flex min-h-11 w-full flex-col [overflow-wrap:anywhere] items-start justify-center rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
-                      >
-                        <span className="flex flex-wrap items-center gap-1.5 font-semibold">
-                          {repo.name}
-                          {repo.private ? <Tag tone="violet">Private</Tag> : null}
-                          {repo.isArchived ? <Tag>Archived</Tag> : null}
-                          {repo.isFork ? <Tag>Fork</Tag> : null}
-                        </span>
-                        <span className="line-clamp-1 max-w-full sm:max-w-[22rem] text-xs">
-                          <Muted>{repo.description || 'No description'}</Muted>
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        className="min-h-11 text-xs font-semibold text-violet-700 dark:text-violet-300"
-                        aria-expanded={open === repo.id}
-                        onClick={() => setOpen(open === repo.id ? undefined : repo.id)}
-                      >
-                        {open === repo.id ? '▾ Hide details' : '▸ Details'}
-                      </button>
-                      {snapshot?.has(repo.fullName.toLowerCase()) && (
-                        <span className="ml-2 text-xs">Snapshot {reports.get(repo.id)?.date}</span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2">
-                      <ScoreBar score={repo.score} />
-                    </td>
-                    <td className="px-3 py-2 text-slate-700 dark:text-slate-300">{fixFirst(repo)}</td>
-                    <td className="px-3 py-2 text-right tabular-nums">{repo.stars ?? 0}</td>
-                    <td className="whitespace-nowrap px-3 py-2">
-                      <Muted>{relativeDate(repo.updatedAt)}</Muted>
-                    </td>
-                    {wide &&
-                      columns.map((key) => {
+                    {visibleColumns.map((column) => {
+                      switch (column.id) {
+                        case 'repo':
+                          return (
+                            <td key={column.id} className="px-2 py-2">
+                              <button
+                                type="button"
+                                onClick={() => onSelect(repo)}
+                                className="flex min-h-11 w-full flex-col [overflow-wrap:anywhere] items-start justify-center rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                              >
+                                <span className="flex flex-wrap items-center gap-1.5 font-semibold">
+                                  {repo.name}
+                                  {repo.private ? <Tag tone="violet">Private</Tag> : null}
+                                  {repo.isArchived ? <Tag>Archived</Tag> : null}
+                                  {repo.isFork ? <Tag>Fork</Tag> : null}
+                                </span>
+                                <span className="line-clamp-1 max-w-full sm:max-w-[22rem] text-xs">
+                                  <Muted>{repo.description || 'No description'}</Muted>
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                className="min-h-11 text-xs font-semibold text-violet-700 dark:text-violet-300"
+                                aria-expanded={open === repo.id}
+                                onClick={() => setOpen(open === repo.id ? undefined : repo.id)}
+                              >
+                                {open === repo.id ? '▾ Hide details' : '▸ Details'}
+                              </button>
+                              {snapshot?.has(repo.fullName.toLowerCase()) && (
+                                <span className="ml-2 text-xs">Snapshot {reports.get(repo.id)?.date}</span>
+                              )}
+                            </td>
+                        )
+                        case 'score': return <td key={column.id} className="px-2 py-2"><ScoreBar score={repo.score} /></td>
+                        case 'fix': return <td key={column.id} className="px-2 py-2 text-slate-700 dark:text-slate-300">{fixFirst(repo)}</td>
+                        case 'stars': return <td key={column.id} className="px-2 py-2 text-right tabular-nums">{repo.stars ?? 0}</td>
+                        case 'updated': return <td key={column.id} className="px-2 py-2"><Muted>{relativeDate(repo.updatedAt)}</Muted></td>
+                        default: {
+                          const key = column.health!
                         const value = reports.get(repo.id)!.cells[key]
                         return (
-                          <td className="whitespace-nowrap px-2 text-center text-xs" key={key}>
+                          <td className="px-2 py-2 text-center text-xs" key={column.id}>
                             {files.includes(key) && value !== undefined ? (
                               <span
                                 className={
@@ -570,12 +627,14 @@ export function RepoDashboard({
                             )}
                           </td>
                         )
-                      })}
+                        }
+                      }
+                    })}
                   </tr>
                   {open === repo.id && (
                     <tr>
-                      <td className="health-detail" colSpan={COLUMNS.length + (wide ? columns.length : 0)}>
-                        <div className="sticky left-0 grid w-full max-w-[min(54rem,calc(100vw-5rem))] gap-4 p-3">
+                      <td className="health-detail" colSpan={visibleColumns.length}>
+                        <div className="sticky left-0 grid w-full max-w-[min(54rem,calc(100vw-3rem))] gap-4 p-3">
                           <Detail repo={repo} report={reports.get(repo.id)!} />
                           {actions([repo])}
                           <Button variant="primary" onClick={() => onSelect(repo)}>

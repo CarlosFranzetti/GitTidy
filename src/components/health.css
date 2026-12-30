@@ -1,14 +1,27 @@
-@media (max-width: 639px) {
-  .compact-health {
-    table-layout: fixed;
-  }
-  .compact-health :is(th, td):nth-child(n + 3) {
-    display: none;
-  }
-  .compact-health th:nth-child(2) {
-    width: 35%;
-  }
+/* Fixed track widths are calculated against the table container, not the viewport. */
+.dashboard-table { table-layout: fixed; }
+.dashboard-table :is(th, td) { overflow-wrap: anywhere; }
+.dashboard-resize-handle {
+  position: absolute;
+  inset-block: 0;
+  right: 0;
+  width: 16px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  border-radius: 4px;
 }
+.dashboard-resize-handle::after {
+  content: '';
+  position: absolute;
+  top: 25%;
+  bottom: 25%;
+  right: 6px;
+  width: 2px;
+  background: currentColor;
+  opacity: .35;
+}
+.dashboard-resize-handle:hover, .dashboard-resize-handle:focus-visible { background: rgb(139 92 246 / 20%); outline: 2px solid #8b5cf6; outline-offset: -2px; }
 .health-print {
   display: none;
 }
