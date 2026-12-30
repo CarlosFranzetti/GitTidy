@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react'
 import type { RepoRecord } from '../types/repo'
-import { missingDocuments, moveScript, suggestMoves } from '../features/docs/drafts'
+import { Organizer } from './organizer'
+import { missingDocuments } from '../features/docs/drafts'
 import gpl from '../features/docs/GPL-3.txt?raw'
 import { Markdown } from './markdown'
 import { Button, Card, Muted, TextArea } from './ui'
 
 type Props = {
+  token: string
   repo: RepoRecord
   paths?: string[]
   readme: string
@@ -22,14 +24,12 @@ function download(name: string, content: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
-export function Docs({ repo, paths, readme, selected, onChange, onReadme }: Props) {
+export function Docs({ token, repo, paths, readme, selected, onChange, onReadme }: Props) {
   const [opened, setOpened] = useState(false)
   const [edits, setEdits] = useState<Record<string, string>>({})
-  const [moves, setMoves] = useState<string[]>([])
   const [badge, setBadge] = useState(false)
   const [link, setLink] = useState(false)
   const drafts = useMemo(() => missingDocuments(repo, paths ?? []), [repo, paths])
-  const suggestions = useMemo(() => suggestMoves(paths ?? []), [paths])
   const license = paths?.find((path) =>
     /^(?:docs\/|\.github\/)?(?:licen[cs]e|copying|unlicense)(?:[.-]|$)/i.test(path),
   )
@@ -66,6 +66,7 @@ export function Docs({ repo, paths, readme, selected, onChange, onReadme }: Prop
           </Muted>
         ) : (
           <div className="mt-2 space-y-4">
+            <Organizer repo={repo} token={token} />
             <Muted>
               Open a draft to edit it. Replace placeholders and verify details before selecting files. Use the
               README editor for the main project overview.
@@ -161,35 +162,6 @@ export function Docs({ repo, paths, readme, selected, onChange, onReadme }: Prop
                 )}
               </details>
             )}
-            <details>
-              <summary className="cursor-pointer py-2 font-medium">
-                Organize root files · {suggestions.length} suggestions
-              </summary>
-              <Muted>
-                Only standalone guides and notes are suggested. Review the script before running it locally on
-                a clean branch. Check links and rebuild before committing.
-              </Muted>
-              {suggestions.map(({ path, target }) => (
-                <label key={path} className="flex min-h-11 items-center gap-2 break-all">
-                  <input
-                    type="checkbox"
-                    checked={moves.includes(path)}
-                    onChange={(event) =>
-                      setMoves(
-                        event.target.checked ? [...moves, path] : moves.filter((item) => item !== path),
-                      )
-                    }
-                  />
-                  {path} → {target}
-                </label>
-              ))}
-              {!!moves.length && (
-                <>
-                  <pre className="my-2 overflow-auto text-xs">{moveScript(moves)}</pre>
-                  <Button onClick={() => download('organize.sh', moveScript(moves))}>Save move script</Button>
-                </>
-              )}
-            </details>
           </div>
         )}
       </details>

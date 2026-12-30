@@ -19,6 +19,7 @@ export type OpenPullRequestInput = {
   body: string
   commitMessage: string
   files: PullRequestFile[]
+  organizer?: { base: string; moves: { path: string; target: string }[] }
   signal?: AbortSignal
 }
 
@@ -103,6 +104,8 @@ export async function openTidyPullRequest(input: OpenPullRequestInput): Promise<
     `${base}/git/ref/heads/${encodeURIComponent(input.baseBranch)}`,
   )
   const parentSha = ref.object.sha
+  if (input.organizer && input.organizer.base !== parentSha)
+    throw new GitHubClientError('Branch changed. Scan again before moving files.', 409)
   const parent = await call<{ tree: { sha: string } }>(`${base}/git/commits/${parentSha}`)
 
   if (files.some((file) => file.createOnly)) {
@@ -116,7 +119,23 @@ export async function openTidyPullRequest(input: OpenPullRequestInput): Promise<
         409,
       )
   }
-  const tree = []
+  const tree: { path: string; mode: string; type: string; sha: string | null }[] = []
+  if (input.organizer) {
+    const { moves } = input.organizer
+    if (
+      !moves.length ||
+      moves.some(
+        (m) =>
+          !/^[-a-z0-9_.]+$/i.test(m.path) ||
+          m.target !== (/\.md$/i.test(m.path) ? 'docs/' : 'docs/images/') + m.path ||
+          !files.some((f) => f.createOnly && f.path === m.target),
+      )
+    ) {
+      throw new GitHubClientError('Invalid organizer move.', 400)
+    }
+    for (const move of moves)
+      tree.push({ path: assertSafeRepoPath(move.path), mode: '100644', type: 'blob', sha: null })
+  }
   for (const file of files) {
     const blob = await call<{ sha: string }>(`${base}/git/blobs`, {
       content: toBase64(file.content),

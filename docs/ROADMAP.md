@@ -6,7 +6,7 @@
 
 The Studio branch already provides a health matrix, selectable Markdown drafts, a local move script for some root documents, six artwork formats, optional AI illustration, animated SVG stories, ZIP downloads and pull requests. It compares images at known destinations. An animated story is a graphic. A walkthrough below would show the application in use.
 
-Everything below is proposed. The order expresses dependencies and priorities, with no promised delivery dates.
+The organizer has an initial release. Remaining work below is proposed. The order expresses dependencies and priorities, with no promised delivery dates.
 
 | Order | First useful result | Where it belongs |
 | --- | --- | --- |
@@ -18,6 +18,8 @@ Everything below is proposed. The order expresses dependencies and priorities, w
 | 6 | Migrate one module with a compatibility layer and behavior tests | Review → Migrate |
 
 ## 1. Directory and asset organizer
+
+**Initial release** · Scan Git blobs, group exact duplicate media, preview selected root guide and demo image moves, repair local Markdown links, and export a reversible ZIP or open a separate PR. See the [organizer guide](HEALTH-STUDIO.md#directory-and-asset-organizer). The checkboxes below cover the full planned scope.
 
 - [ ] Inventory documents, source folders, screenshots, logos, icons, fonts, audio and video. Show thumbnails where safe, sizes, dimensions, location, license or attribution files and known references. Keep tracked originals.
 - [ ] Find exact duplicates by content hash. Group visually similar images separately for human comparison. Label assets with no detected references as **usage unknown**. Dynamic imports, runtime URLs and platform asset catalogs can hide usage.
