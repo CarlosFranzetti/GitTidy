@@ -205,7 +205,7 @@ Fixes, both in place:
 
 1. `tsconfig.api.json` now uses `module`/`moduleResolution: nodenext`, making a
    missing extension a compile error (TS2835, which even suggests the fix).
-2. `api/esm-resolution.test.ts` walks the real files and replicates Node's
+2. `api/_lib/esm-resolution.test.ts` walks the real files and replicates Node's
    resolution independently of the compiler, so changing tsconfig cannot
    silently re-open the hole.
 
@@ -318,15 +318,16 @@ npm run test:all
 
 **Not done, in rough priority order:**
 
-1. **Repo list caps at 100** (`per_page=100`, no pagination). Accounts with more
-   repositories see only the 100 most recently updated.
+1. **READMEs over 30,000 characters are refused** for a full rewrite, because a
+   cut-off input would drop content. Description and topics still work.
 2. **README SHA can go stale** — captured at select time. GitHub returns 409 on
    a conflicting write and the message now explains it, but there is no
    auto-refresh-and-retry.
 3. **`App.tsx` is still the single state owner** (~750 lines, down from 1290).
    Intentional per project constraints. If it grows again, extract a
    `useRepoWorkflow` hook before reaching for a state library.
-4. **No pagination or search across many repos** beyond client-side filtering.
+4. **The repo list is not virtualised.** Every repo loads; an account with
+   thousands would render slowly.
 5. **Repository logo generation** — agreed as roadmap, not built. Note that the
    GitHub social preview image is **not settable via the public REST API**, so a
    first version has to write an image file into the repo instead. Start with a

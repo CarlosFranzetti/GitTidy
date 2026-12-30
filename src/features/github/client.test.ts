@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   decodeBase64Content,
   encodeBase64Content,
+  fetchRepositories,
   fetchRepositoryDetails,
   fetchRepositoryReadme,
   resolveErrorMessage,
@@ -136,5 +137,36 @@ describe('repository reads', () => {
     await fetchRepositoryReadme('octo', 'demo', 't0ken1234')
 
     expect(fetchMock.mock.calls.map(([, init]) => init.cache)).toEqual(['no-store', 'no-store'])
+  })
+})
+
+describe('fetchRepositories', () => {
+  const repo = (id: number) => ({ id, name: `repo-${id}` })
+  const range = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, index) => repo(from + index))
+
+  function stubPages(pages: Array<ReturnType<typeof range>>) {
+    const fetchMock = vi.fn(async (url: string) => {
+      const page = Number(new URL(url).searchParams.get('page'))
+      return { ok: true, status: 200, json: async () => pages[page - 1] ?? [] }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  it('loads every page for an account with more than 100 repos', async () => {
+    stubPages([range(1, 100), range(101, 200), range(201, 230)])
+    expect(await fetchRepositories('t0ken1234')).toHaveLength(230)
+  })
+
+  it('makes one request when everything fits on the first page', async () => {
+    const fetchMock = stubPages([range(1, 3)])
+    expect(await fetchRepositories('t0ken1234')).toHaveLength(3)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('lists a repo once when it shifts between pages', async () => {
+    stubPages([range(1, 100), range(100, 120)])
+    expect(await fetchRepositories('t0ken1234')).toHaveLength(120)
   })
 })

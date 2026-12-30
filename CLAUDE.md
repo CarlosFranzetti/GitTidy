@@ -35,7 +35,7 @@ pieces they want, with full control over what changes.
    native ESM and Node will not guess extensions. Omitting one compiles, passes
    Vitest, and then fails in production with `ERR_MODULE_NOT_FOUND`. This
    shipped once and took out OAuth login. `tsconfig.api.json` uses `nodenext`
-   so it is now a compile error, and `api/esm-resolution.test.ts` checks it
+   so it is now a compile error, and `api/_lib/esm-resolution.test.ts` checks it
    independently of the compiler.
 
 ## Commands
@@ -46,7 +46,7 @@ npm run dev:full   # vercel dev, port 3000 (API works)
 npm run build      # tsc -b && vite build
 npm run lint
 npm run typecheck  # app + api + test sources
-npm test           # Vitest, 309 tests
+npm test           # Vitest, 313 tests
 npm run test:e2e   # Playwright browser matrix
 npm run test:all
 ```
@@ -238,8 +238,8 @@ and `confirm-dialog.test.tsx` (itemised change list). Do not weaken them.
 ## Known gaps
 
 Listed with priorities in `memorystate.md` §8, and as planned work in
-`docs/ROADMAP.md`. The notable ones: repo listing caps at 100 with no
-pagination, README SHA can go stale (409 is surfaced but not auto-retried),
+`docs/ROADMAP.md`. The notable ones: READMEs over 30,000
+characters are refused for a full rewrite, README SHA can go stale (409 is surfaced but not auto-retried),
 Firefox/WebKit e2e projects are configured but were never executed in the dev
 sandbox, and the default Gemini model names were chosen without a live key to
 verify against.

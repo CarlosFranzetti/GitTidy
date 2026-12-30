@@ -5,6 +5,8 @@ import type {
 } from './types'
 
 const GITHUB_API_BASE = 'https://api.github.com'
+/** The most GitHub returns in one request. */
+const REPOS_PER_PAGE = 100
 
 export class GitHubClientError extends Error {
   status: number
@@ -50,11 +52,19 @@ export async function fetchViewer(token: string, signal?: AbortSignal) {
 }
 
 export async function fetchRepositories(token: string, signal?: AbortSignal) {
-  return requestJson<GitHubRepoResponse[]>(
-    '/user/repos?sort=updated&per_page=100',
-    token,
-    signal,
-  )
+  // Keyed by id: a repo updated between two requests shifts the pages and can
+  // come back twice.
+  const repos = new Map<number, GitHubRepoResponse>()
+
+  for (let page = 1; ; page += 1) {
+    const batch = await requestJson<GitHubRepoResponse[]>(
+      `/user/repos?sort=updated&per_page=${REPOS_PER_PAGE}&page=${page}`,
+      token,
+      signal,
+    )
+    for (const repo of batch) repos.set(repo.id, repo)
+    if (batch.length < REPOS_PER_PAGE) return [...repos.values()]
+  }
 }
 
 export async function fetchRepositoryDetails(

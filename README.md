@@ -57,7 +57,8 @@ OAuth callback URL: `http://localhost:3000/api/github/oauth/callback`
 
 - `npm run build` - Type-check and build
 - `npm run lint` - ESLint
-- `npm test` - Run unit and component tests
+- `npm run typecheck` - App, API and tests
+- `npm test` - Run 313 unit and component tests
 - `npm run test:e2e` - Playwright browser matrix
 
 ---
