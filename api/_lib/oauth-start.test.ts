@@ -1,4 +1,4 @@
-import type { VercelRequest, VercelResponse } from '@vercel/node'
+import type { VercelRequest, VercelResponse } from './vercel.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import handler from '../github/oauth/start.js'
 
