@@ -72,8 +72,6 @@ OAuth callback URL: `http://localhost:3000/api/github/oauth/callback`
 
 ---
 
-## 🔮 Future Improvements
+## Roadmap
 
-- Expand AI provider integrations
-- More localization options and custom tones
-- Enhanced PR automation workflows
+[Explore the GitTidy roadmap](docs/ROADMAP.md) for the directory and asset organizer, pluggable security and code review, cloud previews, animated walkthroughs, automatic manuals and language migration.
