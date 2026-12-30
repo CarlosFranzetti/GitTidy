@@ -79,8 +79,14 @@ describe('openTidyPullRequest', () => {
     const calls = mockGitHub()
     const result = await openTidyPullRequest(INPUT)
 
-    expect(result).toEqual({ url: 'https://github.com/octo/demo/pull/7', number: 7, branch: 'gittidy/tidy-1' })
-    expect(calls.filter((call) => call.path.endsWith('/git/commits') && call.method === 'POST')).toHaveLength(1)
+    expect(result).toEqual({
+      url: 'https://github.com/octo/demo/pull/7',
+      number: 7,
+      branch: 'gittidy/tidy-1',
+    })
+    expect(calls.filter((call) => call.path.endsWith('/git/commits') && call.method === 'POST')).toHaveLength(
+      1,
+    )
     expect(calls.filter((call) => call.path.endsWith('/pulls'))).toHaveLength(1)
 
     const tree = calls.find((call) => call.path.endsWith('/git/trees'))?.body
@@ -101,7 +107,10 @@ describe('openTidyPullRequest', () => {
       ref: 'refs/heads/gittidy/tidy-1',
       sha: 'commit-sha',
     })
-    expect(calls.find((call) => call.path.endsWith('/pulls'))?.body).toMatchObject({ head: 'gittidy/tidy-1', base: 'main' })
+    expect(calls.find((call) => call.path.endsWith('/pulls'))?.body).toMatchObject({
+      head: 'gittidy/tidy-1',
+      base: 'main',
+    })
   })
 
   it('sends text as UTF-8 and binary files byte for byte', async () => {
@@ -109,8 +118,14 @@ describe('openTidyPullRequest', () => {
     await openTidyPullRequest(INPUT)
 
     const blobs = calls.filter((call) => call.path.endsWith('/git/blobs')).map((call) => call.body)
-    expect(blobs[0]).toEqual({ content: Buffer.from('# Héllo', 'utf8').toString('base64'), encoding: 'base64' })
-    expect(blobs[1]).toEqual({ content: Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString('base64'), encoding: 'base64' })
+    expect(blobs[0]).toEqual({
+      content: Buffer.from('# Héllo', 'utf8').toString('base64'),
+      encoding: 'base64',
+    })
+    expect(blobs[1]).toEqual({
+      content: Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString('base64'),
+      encoding: 'base64',
+    })
   })
 
   it('refuses an unsafe path before touching the network', async () => {
@@ -133,4 +148,29 @@ describe('openTidyPullRequest', () => {
     expect(calls.some((call) => call.path.endsWith('/pulls'))).toBe(false)
     expect(calls.some((call) => call.path.endsWith('/git/refs'))).toBe(false)
   })
+})
+
+it('does not write if an organizer preview is stale', async () => {
+  const calls = mockGitHub()
+  await expect(openTidyPullRequest({ ...INPUT, organizer: { base: 'old', moves: [] } })).rejects.toThrow(
+    'Branch changed',
+  )
+  expect(calls.every((c) => c.method === 'GET')).toBe(true)
+})
+it('commits the old path removal and new path together on a review branch', async () => {
+  const calls = mockGitHub({
+    'GET /repos/octo/demo/git/trees/tree-sha?recursive=1': {
+      status: 200,
+      json: { tree: [{ path: 'guide.md' }], truncated: false },
+    },
+  })
+  await openTidyPullRequest({
+    ...INPUT,
+    files: [{ path: 'docs/guide.md', createOnly: true, content: 'guide' }],
+    organizer: { base: 'parent-sha', moves: [{ path: 'guide.md', target: 'docs/guide.md' }] },
+  })
+  expect(calls.find((c) => c.path.endsWith('/git/trees'))?.body?.tree).toEqual([
+    expect.objectContaining({ path: 'guide.md', sha: null }),
+    expect.objectContaining({ path: 'docs/guide.md', sha: 'blob-sha' }),
+  ])
 })

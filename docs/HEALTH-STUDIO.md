@@ -11,6 +11,14 @@
 7. In **Promote**, edit a style, upload an image or enter a custom illustration brief. Compare against the exact destination paths on the default branch. Save or queue uploads and AI artwork before leaving. Animated stories export as browser SVG. The repository and social image exports are static PNGs. Upload the GitHub social card and Vercel avatar manually in their settings. Reference the favicon in your site's HTML or framework metadata.
 8. **Apply** combines selected documents, generated README, settings and queued images. **Download TidyPack** includes before and after files where available and a change summary. Requeue after edits. New docs and artwork use a pull request. Approved metadata changes take effect immediately on confirmation, independently of merging. Save work before switching repositories.
 
+## Directory and asset organizer
+
+Open **Review → Documentation & cleanup → Directory & asset organizer** and choose **Scan files & assets**. GitTidy reads the current default branch and groups identical image, font, audio and video files by Git blob ID. Nothing is automatically removed. The first release suggests eligible guides and demo images at the repository root. It leaves platform icons and source directories in place.
+
+Select moves and preview the Markdown link edits by line. This reads up to 100 regular Markdown and selected asset files at the same revision, with limits of 5 MB each and 16 MB total. Check HTML, code and external references manually. Files with complex paths, incomplete scans and LFS pointers can prevent a preview.
+
+Save the before/after ZIP with its inverse move manifest and restoration instructions. The optional Markdown-only move script skips link edits. The organizer opens a separate pull request after confirmation and rejects a changed base. Merge or discard other drafts first and rescan after merging to avoid conflicting edits.
+
 ## Scores and data
 
 GitTidy presentation awards up to 35 for README length, 20 each for description and homepage and 25 for topics. Live health gives 25 each for test files, CI configuration, no detected tracked environment file, and no recognized generated or stray files. Completeness combines half the presentation score with ten each for logo, favicon, changelog, license and contribution guide. Overall averages live health and completeness. These are heuristics. Unknown or incomplete trees cannot establish a missing file or earn a full health score. Imported scores use the source dashboard's rubric.

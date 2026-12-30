@@ -913,6 +913,7 @@ export default function App() {
                 </div>
               )}
               <Docs
+                token={githubToken}
                 key={activeRepo.repo.id}
                 repo={activeRepo.repo}
                 paths={scans[activeRepo.repo.id]?.truncated ? undefined : scans[activeRepo.repo.id]?.paths}
