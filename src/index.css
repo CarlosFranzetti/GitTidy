@@ -97,3 +97,15 @@ kbd {
     scroll-behavior: auto !important;
   }
 }
+
+:root[data-theme=paper] {
+  --app-bg:#f2e9d9; --app-fg:#392a1e;
+  --color-white:#fffcf4; --color-violet-600:#a13c1d; --color-violet-700:#863215;
+  --color-violet-100:#fce4c9; --color-violet-50:#fff2dc; --color-violet-900:#713212;
+}
+:root[data-theme=forest] {
+  --app-bg:#061c19; --app-fg:#e1faf1;
+  --color-violet-600:#067659; --color-violet-400:#49d8a7; --color-violet-300:#8ce8c9;
+  --color-violet-200:#a7f5d0; --color-violet-500:#0f8968;
+}
+:root[data-theme=forest] [class*="dark:bg-[#11"] { background-color:#112d28 }

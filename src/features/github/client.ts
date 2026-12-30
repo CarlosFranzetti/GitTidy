@@ -1,8 +1,4 @@
-import type {
-  GitHubReadmeResponse,
-  GitHubRepoResponse,
-  GitHubViewerResponse,
-} from './types'
+import type { GitHubReadmeResponse, GitHubRepoResponse, GitHubViewerResponse } from './types'
 
 const GITHUB_API_BASE = 'https://api.github.com'
 /** The most GitHub returns in one request. */
@@ -29,11 +25,7 @@ function buildHeaders(token: string): HeadersInit {
 // Reads pass `cache: 'no-store'`. GitHub marks responses cacheable for 60s, so
 // the reload after a write would otherwise show the old README and keep its old
 // SHA, and the next write would fail with a 409.
-async function requestJson<T>(
-  path: string,
-  token: string,
-  signal?: AbortSignal,
-): Promise<T> {
+async function requestJson<T>(path: string, token: string, signal?: AbortSignal): Promise<T> {
   const response = await fetch(`${GITHUB_API_BASE}${path}`, {
     headers: buildHeaders(token),
     cache: 'no-store',
@@ -156,48 +148,31 @@ export async function updateRepositoryMetadata(input: {
   if (input.homepage !== undefined) repoPatch.homepage = input.homepage
 
   if (Object.keys(repoPatch).length > 0) {
-    const repoResponse = await fetch(
-      `${GITHUB_API_BASE}/repos/${input.owner}/${input.repo}`,
-      {
-        method: 'PATCH',
-        headers: buildHeaders(input.token),
-        body: JSON.stringify(repoPatch),
-      },
-    )
+    const repoResponse = await fetch(`${GITHUB_API_BASE}/repos/${input.owner}/${input.repo}`, {
+      method: 'PATCH',
+      headers: buildHeaders(input.token),
+      body: JSON.stringify(repoPatch),
+    })
 
     if (!repoResponse.ok) {
-      throw new GitHubClientError(
-        resolveErrorMessage(repoResponse.status),
-        repoResponse.status,
-      )
+      throw new GitHubClientError(resolveErrorMessage(repoResponse.status), repoResponse.status)
     }
   }
 
   if (input.topics !== undefined) {
-    const topicsResponse = await fetch(
-      `${GITHUB_API_BASE}/repos/${input.owner}/${input.repo}/topics`,
-      {
-        method: 'PUT',
-        headers: buildHeaders(input.token),
-        body: JSON.stringify({ names: input.topics }),
-      },
-    )
+    const topicsResponse = await fetch(`${GITHUB_API_BASE}/repos/${input.owner}/${input.repo}/topics`, {
+      method: 'PUT',
+      headers: buildHeaders(input.token),
+      body: JSON.stringify({ names: input.topics }),
+    })
 
     if (!topicsResponse.ok) {
-      throw new GitHubClientError(
-        resolveErrorMessage(topicsResponse.status),
-        topicsResponse.status,
-      )
+      throw new GitHubClientError(resolveErrorMessage(topicsResponse.status), topicsResponse.status)
     }
   }
 }
 
-export async function fetchReadmeContent(
-  owner: string,
-  repo: string,
-  token: string,
-  signal?: AbortSignal,
-) {
+export async function fetchReadmeContent(owner: string, repo: string, token: string, signal?: AbortSignal) {
   const response = await fetch(`${GITHUB_API_BASE}/repos/${owner}/${repo}/readme`, {
     headers: {
       ...buildHeaders(token),
@@ -267,17 +242,16 @@ export async function fetchRepositoryContextText(
       token,
       signal,
     )
-    const paths = selectContextPaths(tree.tree ?? [])
+    const entries = tree.tree ?? []
+    const paths = [...selectContextPaths(entries).slice(0, 4), ...sourcePaths(entries)]
     const files = await Promise.all(
       paths.map(async (path) => {
         const content = await fetchRawFile(owner, repo, path, branch, token, signal)
-        return content.trim() ? `--- ${path} ---\n${content.trim()}` : ''
+        return content.trim() ? `--- ${path} ---\n${redactSample(content.slice(0, 4000))}` : ''
       }),
     )
 
-    return [readme ? `--- README ---\n${readme.trim()}` : '', ...files]
-      .filter(Boolean)
-      .join('\n\n')
+    return [readme ? `--- README ---\n${readme.trim()}` : '', ...files].filter(Boolean).join('\n\n')
   } catch {
     return readme
   }
@@ -371,4 +345,26 @@ export function resolveErrorMessage(status: number) {
     default:
       return 'GitHub request failed. Check your connection or sign in again.'
   }
+}
+
+export function sourcePaths(tree: NonNullable<GitTreeResponse['tree']>) {
+  return tree
+    .filter((e) => e.type === 'blob' && (e.size ?? 0) < 100000)
+    .map((e) => e.path ?? '')
+    .filter((p) =>
+      /^(src\/|app\/|lib\/)?(app|main|index|cli|page|server|__main__)\.(jsx?|tsx?|py|go|rs|swift|rb|java|vue|svelte)$/i.test(
+        p,
+      ),
+    )
+    .slice(0, 2)
+}
+export function redactSample(text: string) {
+  return text
+    .split('\n')
+    .map((line) =>
+      /password|secret|token|api[_-]?key|authorization|private key|sk-[a-z0-9]{12}/i.test(line)
+        ? '[redacted]'
+        : line,
+    )
+    .join('\n')
 }

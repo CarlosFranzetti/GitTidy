@@ -8,7 +8,7 @@ const PORT = 4173
  * match the pinned @playwright/test. Pointing at it directly avoids a download
  * and keeps the suite runnable; elsewhere Playwright resolves its own browser.
  */
-const SYSTEM_CHROMIUM = '/opt/pw-browsers/chromium'
+const SYSTEM_CHROMIUM = process.env.CHROMIUM_PATH || '/opt/pw-browsers/chromium'
 const chromiumLaunch = existsSync(SYSTEM_CHROMIUM)
   ? { launchOptions: { executablePath: SYSTEM_CHROMIUM } }
   : {}
@@ -74,7 +74,7 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   webServer: {
-    command: `npm run preview -- --port ${PORT} --strictPort`,
+    command: `npm run preview -- --host 127.0.0.1 --port ${PORT} --strictPort`,
     url: `http://127.0.0.1:${PORT}`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

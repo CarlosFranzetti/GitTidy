@@ -1,16 +1,18 @@
+import { readStored, writeStored } from '../lib/storage'
 import { useEffect, useRef, useState } from 'react'
 import { FONT_OPTIONS, type FontChoice } from '../lib/fonts'
 import type { Theme } from '../lib/theme'
 import { Button } from './ui'
 
 type Props = {
+  login: string
   theme: Theme
   font: FontChoice
   onThemeChange: (theme: Theme) => void
   onFontChange: (font: FontChoice) => void
 }
 
-export function SettingsMenu({ theme, font, onThemeChange, onFontChange }: Props) {
+export function SettingsMenu({ login, theme, font, onThemeChange, onFontChange }: Props) {
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
 
@@ -47,7 +49,7 @@ export function SettingsMenu({ theme, font, onThemeChange, onFontChange }: Props
       {open ? (
         <div
           role="menu"
-          className="animate-rise absolute right-0 z-40 mt-2 w-60 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl dark:border-white/10 dark:bg-[#111a2b]"
+          className="animate-rise fixed right-3 top-16 z-40 max-h-[80dvh] overflow-auto w-[min(320px,92vw)] rounded-2xl border border-slate-200 bg-white p-3 shadow-xl dark:border-white/10 dark:bg-[#111a2b]"
         >
           <Group label="Appearance">
             <Segmented
@@ -56,11 +58,46 @@ export function SettingsMenu({ theme, font, onThemeChange, onFontChange }: Props
                 { id: 'light', label: 'Light' },
                 { id: 'dark', label: 'Dark' },
                 { id: 'system', label: 'Auto' },
+                { id: 'paper', label: 'Paper' },
+                { id: 'forest', label: 'Forest' },
               ]}
               onChange={onThemeChange}
             />
           </Group>
 
+          <Group label="Writing model">
+            <select
+              aria-label="Writing model"
+              className="w-full rounded-lg border border-slate-400 p-2 text-sm"
+              defaultValue={readStored('gittidy.provider') || 'auto'}
+              onChange={(e) => writeStored('gittidy.provider', e.target.value)}
+            >
+              <option value="auto">Automatic · configured providers</option>
+              <option value="gemini">Gemini only</option>
+              <option value="openrouter">OpenRouter only</option>
+              <option value="personal">Personal Gemini</option>
+            </select>
+            <p className="mt-2 text-xs">
+              Personal mode uses your own deployment. Set GITTIDY_GEMINI_ followed by your numeric GitHub ID
+              in server secrets. Use GITTIDY_MODEL_ with the same ID to select a model. Never paste keys here.
+            </p>
+          </Group>
+          {login && (
+            <Group label="Repository history">
+              <label className="text-sm">
+                <input
+                  type="checkbox"
+                  defaultChecked={readStored('gittidy.sync.' + login) === 'yes'}
+                  onChange={(e) => writeStored('gittidy.sync.' + login, e.target.checked ? 'yes' : 'no')}
+                />{' '}
+                Sync scores with this server
+              </label>
+              <p className="mt-1 text-xs">
+                Optional Neon database. New scans send account and repo IDs, update dates and word counts.
+                Refresh to retrieve scores. File paths stay in this browser.
+              </p>
+            </Group>
+          )}
           <Group label="Typeface">
             <div className="space-y-1">
               {FONT_OPTIONS.map((option) => (
@@ -77,15 +114,10 @@ export function SettingsMenu({ theme, font, onThemeChange, onFontChange }: Props
                   }`}
                 >
                   <span>
-                    <span
-                      className="block text-sm font-medium"
-                      style={{ fontFamily: option.stack }}
-                    >
+                    <span className="block text-sm font-medium" style={{ fontFamily: option.stack }}>
                       {option.label}
                     </span>
-                    <span className="block text-xs text-slate-500 dark:text-slate-400">
-                      {option.hint}
-                    </span>
+                    <span className="block text-xs text-slate-500 dark:text-slate-400">{option.hint}</span>
                   </span>
                   {font === option.id ? <span aria-hidden="true">✓</span> : null}
                 </button>

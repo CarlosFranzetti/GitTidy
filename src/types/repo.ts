@@ -29,6 +29,8 @@ export type RepoRecord = {
   private: boolean
   language: string
   updatedAt: string
+  pushedAt?: string
+  createdAt?: string
   homepage: string
   topics: string[]
   defaultBranch: string

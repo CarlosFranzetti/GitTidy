@@ -26,6 +26,8 @@ export function normalizeGitHubRepo(
     private: repo.private,
     language: repo.language ?? 'Unknown',
     updatedAt: repo.updated_at,
+    pushedAt: repo.pushed_at,
+    createdAt: repo.created_at,
     homepage,
     topics,
     defaultBranch: repo.default_branch,

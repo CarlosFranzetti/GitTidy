@@ -9,6 +9,10 @@ export function svgToDataUrl(svg: string): string {
  * reject SVG, so every asset is rasterised before it is offered for download.
  */
 export function rasterizeSvg(svg: string, kind: AssetKind): Promise<Blob> {
+  return imageToPng(svgToDataUrl(svg), kind)
+}
+
+export function imageToPng(source: string, kind: AssetKind): Promise<Blob> {
   const { width, height } = ASSET_SIZES[kind]
 
   return new Promise((resolve, reject) => {
@@ -30,7 +34,7 @@ export function rasterizeSvg(svg: string, kind: AssetKind): Promise<Blob> {
       )
     }
     image.onerror = () => reject(new Error('Could not render the image.'))
-    image.src = svgToDataUrl(svg)
+    image.src = source
   })
 }
 

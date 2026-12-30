@@ -1,4 +1,4 @@
-export type Theme = 'light' | 'dark' | 'system'
+export type Theme = 'light' | 'dark' | 'system' | 'forest' | 'paper'
 
 /**
  * GitTidy opens in dark mode. A first-time visitor with no stored preference
@@ -8,7 +8,7 @@ export type Theme = 'light' | 'dark' | 'system'
 const DEFAULT_THEME: Theme = 'dark'
 
 export function isTheme(value: string | null): value is Theme {
-  return value === 'light' || value === 'dark' || value === 'system'
+  return value === 'forest' || value === 'paper' || value === 'light' || value === 'dark' || value === 'system'
 }
 
 export function resolveTheme(value: string | null): Theme {
@@ -21,7 +21,7 @@ export function prefersDark(): boolean {
 }
 
 export function isDarkTheme(theme: Theme): boolean {
-  return theme === 'dark' || (theme === 'system' && prefersDark())
+  return theme === 'forest' || theme === 'dark' || (theme === 'system' && prefersDark())
 }
 
 /** Toggles the `dark` class the Tailwind custom variant keys off. */
@@ -29,6 +29,7 @@ export function applyTheme(theme: Theme) {
   if (typeof document === 'undefined') return
 
   const dark = isDarkTheme(theme)
+  document.documentElement.dataset.theme = theme
   document.documentElement.classList.toggle('dark', dark)
   document
     .querySelector('meta[name="theme-color"]')

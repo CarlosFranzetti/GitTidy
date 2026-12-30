@@ -6,6 +6,8 @@ export type GitHubRepoResponse = {
   private: boolean
   language: string | null
   updated_at: string
+  pushed_at?: string
+  created_at?: string
   homepage: string | null
   topics?: string[]
   default_branch: string

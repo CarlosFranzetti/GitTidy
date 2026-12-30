@@ -13,9 +13,11 @@ import {
   type BrandTemplate,
 } from '../features/promo/brand'
 import { fetchLinkPreview, type LinkPreview } from '../features/promo/preview-client'
-import { downloadBlob, rasterizeSvg, svgToDataUrl } from '../features/promo/rasterize'
+import { downloadBlob, imageToPng, svgToDataUrl } from '../features/promo/rasterize'
 import { draftRedditPost, suggestSubreddits } from '../features/promo/subreddits'
-import { ASSET_REPO_PATHS, type QueuedAsset } from '../features/promo/asset-paths'
+import { buildTidyPack } from '../features/tidy/pack'
+import { createZip } from '../lib/zip'
+import { ART_KINDS, readOriginal, ASSET_REPO_PATHS, type QueuedAsset } from '../features/promo/asset-paths'
 import { copyText } from '../lib/clipboard'
 import type { ToastTone } from './toast'
 
@@ -29,9 +31,12 @@ const TABS: Array<{ id: Tab; label: string }> = [
 ]
 
 const TEMPLATE_LABELS: Record<BrandTemplate, string> = {
-  monogram: 'Monogram',
-  record: 'Record',
-  pixel: 'Pixel',
+  bloom: 'Bloom',
+  wave: 'Wave',
+  peak: 'Peak',
+  ribbon: 'Ribbon',
+  sunrise: 'Sunrise',
+  type: 'Type',
 }
 
 type SitePreview =
@@ -52,7 +57,6 @@ type Props = {
   queuedPaths?: string[]
 }
 
-
 /**
  * Step four: everything a repo needs once it is tidy and ready to be shared.
  *
@@ -72,25 +76,38 @@ export function PromoteStep({
 }: Props) {
   const [tab, setTab] = useState<Tab>('links')
   const [subredditIndex, setSubredditIndex] = useState(0)
-  /** The user's own images, by slot. Session only: object URLs do not survive a reload. */
   const [custom, setCustom] = useState<Partial<Record<AssetKind, string>>>({})
-  const [site, setSite] = useState<SitePreview>(
-    repo.homepage ? { state: 'loading' } : { state: 'none' },
-  )
-  const customRef = useRef(custom)
+  const [illustration, setIllustration] = useState('')
+  const [brief, setBrief] = useState('')
+  const [working, setWorking] = useState('')
+  const [motion, setMotion] = useState(false)
+  const [originals, setOriginals] = useState<Partial<Record<AssetKind, string | null>>>({})
+  const [site, setSite] = useState<SitePreview>(repo.homepage ? { state: 'loading' } : { state: 'none' })
 
-  useEffect(() => {
-    customRef.current = custom
-  }, [custom])
+  async function run(label: string, action: () => Promise<void>) {
+    if (working) return
+    setWorking(label)
+    try {
+      await action()
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Could not prepare artwork.')
+    } finally {
+      setWorking('')
+    }
+  }
 
-  useEffect(
-    () => () => {
-      for (const url of Object.values(customRef.current)) {
-        if (url) URL.revokeObjectURL(url)
-      }
-    },
-    [],
-  )
+  async function generate() {
+    const result = await fetch('/api/art', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-GitHub-Token': token },
+      body: JSON.stringify({ brief }),
+    })
+    const payload = await result.json().catch(() => ({}))
+    if (!result.ok || !payload.image)
+      throw new Error(payload.error || 'AI art is unavailable on this server.')
+    setIllustration('data:image/webp;base64,' + payload.image)
+    notify('New illustration applied to every generated asset. Personal uploads stay in place.', 'success')
+  }
 
   useEffect(() => {
     if (!repo.homepage) return
@@ -111,12 +128,14 @@ export function PromoteStep({
 
   const svgs = useMemo(
     () => ({
-      logo: buildAssetSvg('logo', repo, style),
-      social: buildAssetSvg('social', repo, style),
-      banner: buildAssetSvg('banner', repo, style),
-      story: buildAssetSvg('story', repo, style),
+      avatar: buildAssetSvg('avatar', repo, style, illustration),
+      favicon: buildAssetSvg('favicon', repo, style, illustration),
+      logo: buildAssetSvg('logo', repo, style, illustration),
+      social: buildAssetSvg('social', repo, style, illustration),
+      banner: buildAssetSvg('banner', repo, style, illustration),
+      story: buildAssetSvg('story', repo, style, illustration),
     }),
-    [repo, style],
+    [repo, style, illustration],
   )
 
   const subreddits = useMemo(() => suggestSubreddits(repo), [repo])
@@ -127,48 +146,66 @@ export function PromoteStep({
   )
 
   const sourceOf = (kind: AssetKind) => custom[kind] ?? svgToDataUrl(svgs[kind])
+  const png = (kind: AssetKind) => imageToPng(sourceOf(kind), kind)
+  const storySvg = buildAssetSvg('story', repo, style, illustration, true)
 
-  async function save(kind: AssetKind) {
-    try {
-      const own = custom[kind]
-      const blob = own ? await (await fetch(own)).blob() : await rasterizeSvg(svgs[kind], kind)
-      downloadBlob(blob, assetFileName(kind, repo))
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'Could not save the image.')
-    }
+  function save(kind: AssetKind) {
+    return run('Saving image…', async () => {
+      downloadBlob(await png(kind), assetFileName(kind, repo))
+    })
   }
 
-  async function queue(kind: AssetKind) {
-    if (!onQueueAsset) return
-    try {
-      const own = custom[kind]
-      const blob = own ? await (await fetch(own)).blob() : await rasterizeSvg(svgs[kind], kind)
-      onQueueAsset({ ...ASSET_REPO_PATHS[kind], bytes: new Uint8Array(await blob.arrayBuffer()) })
-      notify(`${ASSET_REPO_PATHS[kind].label} added to the pull request on the Apply step.`, 'success')
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'Could not prepare the image.')
-    }
+  async function original(kind: AssetKind) {
+    const bytes = await readOriginal(repo.fullName, token, kind)
+    const source = bytes ? await dataUrl(new Blob([bytes], { type: 'image/png' })) : null
+    setOriginals((current) => ({ ...current, [kind]: source }))
+    return bytes
+  }
+
+  function prepare(kinds: AssetKind[], zip = false) {
+    return run('Checking original files…', async () => {
+      const assets: QueuedAsset[] = []
+      for (const kind of kinds) {
+        const before = await original(kind)
+        const bytes = new Uint8Array(await (await png(kind)).arrayBuffer())
+        assets.push({ ...ASSET_REPO_PATHS[kind], bytes, before })
+      }
+      if (zip) {
+        const entries = buildTidyPack(
+          repo.fullName,
+          assets.map((asset) => ({
+            kind: 'file',
+            label: asset.label,
+            path: asset.path,
+            before: asset.before ?? null,
+            after: asset.bytes,
+          })),
+        )
+        if (motion && !custom.story)
+          entries.push({ path: 'animated-story.svg', data: new TextEncoder().encode(storySvg) })
+        downloadBlob(new Blob([createZip(entries)], { type: 'application/zip' }), repo.name + '-art.zip')
+      } else {
+        assets.forEach((asset) => onQueueAsset?.(asset))
+        notify('Artwork queued. Review it in Apply before sending.', 'success')
+      }
+    })
   }
 
   function upload(kind: AssetKind, file: File | undefined) {
     if (!file) return
-    if (!file.type.startsWith('image/')) {
-      notify('Pick an image file.')
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 8_000_000) {
+      notify('Pick a PNG, JPEG or WebP up to 8 MB.')
       return
     }
-    setCustom((current) => {
-      if (current[kind]) URL.revokeObjectURL(current[kind])
-      return { ...current, [kind]: URL.createObjectURL(file) }
+    void run('Preparing image…', async () => {
+      const source = await dataUrl(file)
+      await imageToPng(source, kind)
+      setCustom((current) => ({ ...current, [kind]: source }))
     })
   }
 
   function clearUpload(kind: AssetKind) {
-    setCustom((current) => {
-      if (current[kind]) URL.revokeObjectURL(current[kind])
-      const next = { ...current }
-      delete next[kind]
-      return next
-    })
+    setCustom((current) => ({ ...current, [kind]: undefined }))
   }
 
   async function copy(value: string, label: string) {
@@ -181,14 +218,41 @@ export function PromoteStep({
   }
 
   const slotControls = (kind: AssetKind) => (
-    <SlotControls
-      hasCustom={Boolean(custom[kind])}
-      onUpload={(file) => upload(kind, file)}
-      onClear={() => clearUpload(kind)}
-      onSave={() => void save(kind)}
-      onQueue={onQueueAsset ? () => void queue(kind) : undefined}
-      isQueued={queuedPaths.includes(ASSET_REPO_PATHS[kind].path)}
-    />
+    <fieldset disabled={!!working} className="min-w-0 space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          onClick={() =>
+            void run('Checking original…', async () => {
+              await original(kind)
+            })
+          }
+        >
+          Compare A/B
+        </Button>
+        <code className="break-all text-xs">{ASSET_REPO_PATHS[kind].path}</code>
+      </div>
+      {originals[kind] === null && <Note>No image found at this path.</Note>}
+      {originals[kind] && (
+        <div className="grid grid-cols-2 gap-2 text-xs">
+          <figure>
+            A · Current
+            <img className="h-32 w-full object-contain" src={originals[kind]} alt="Current file" />
+          </figure>
+          <figure>
+            B · Proposed
+            <img className="h-32 w-full object-contain" src={sourceOf(kind)} alt="Proposed file" />
+          </figure>
+        </div>
+      )}
+      <SlotControls
+        hasCustom={Boolean(custom[kind])}
+        onUpload={(file) => upload(kind, file)}
+        onClear={() => clearUpload(kind)}
+        onSave={() => void save(kind)}
+        onQueue={onQueueAsset ? () => void prepare([kind]) : undefined}
+        isQueued={queuedPaths.includes(ASSET_REPO_PATHS[kind].path)}
+      />
+    </fieldset>
   )
 
   const repoUrl = `https://github.com/${repo.fullName}`
@@ -219,7 +283,7 @@ export function PromoteStep({
           <div
             role="tablist"
             aria-label="Promotion assets"
-            className="inline-flex max-w-full rounded-xl bg-slate-950/[0.06] p-0.5 dark:bg-white/[0.07]"
+            className="inline-flex flex-wrap max-w-full rounded-xl bg-slate-950/[0.06] p-0.5 dark:bg-white/[0.07]"
           >
             {TABS.map((item) => (
               <button
@@ -240,18 +304,72 @@ export function PromoteStep({
           </div>
         </div>
         <p className="mt-1 text-sm">
-          <Muted>Nothing on this step is written to GitHub. Save the images and place them yourself.</Muted>
+          <Muted>
+            Nothing on this step is written to GitHub. Save locally or queue files for review in Apply.
+          </Muted>
         </p>
 
         {tab !== 'reddit' ? <StyleControls style={style} onChange={onStyleChange} /> : null}
 
+        {tab !== 'reddit' && (
+          <>
+            <details className="mt-3 rounded-2xl border border-slate-200 p-3 dark:border-white/10">
+              <summary className="cursor-pointer text-sm font-medium">
+                Create a custom illustration with AI
+              </summary>
+              <div className="mt-3 space-y-2">
+                <Note>
+                  Only this brief goes to OpenAI. Leave out secrets. One paid image is reused across all six
+                  designs. Requires server access. Save or queue before leaving this step.
+                </Note>
+                <TextArea
+                  aria-label="Art direction"
+                  placeholder="A luminous paper crane over deep indigo water, bold cut-paper shapes"
+                  value={brief}
+                  onChange={(e) => setBrief(e.target.value)}
+                  maxLength={800}
+                  rows={2}
+                />
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    disabled={!brief.trim() || !!working}
+                    onClick={() => void run('Creating illustration…', generate)}
+                  >
+                    Generate illustration
+                  </Button>
+                  {illustration && (
+                    <Button onClick={() => setIllustration('')}>Return to local artwork</Button>
+                  )}
+                </div>
+              </div>
+            </details>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Button disabled={!!working} onClick={() => void prepare(ART_KINDS, true)}>
+                ZIP all art · old + new
+              </Button>
+              {onQueueAsset && (
+                <Button disabled={!!working} onClick={() => void prepare(ART_KINDS)}>
+                  Queue all six for review
+                </Button>
+              )}
+              {working && (
+                <span role="status" className="text-sm">
+                  {working}
+                </span>
+              )}
+            </div>
+            <Note>
+              Comparison and ZIP use the exact file paths shown below on the default branch. Requeue after
+              editing.
+            </Note>
+          </>
+        )}
         {tab === 'links' ? (
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
             <Section title="When you send the repo link">
               {repo.private ? (
                 <Note>
-                  Private repos show no preview to people without access, so there is nothing to
-                  display here.
+                  Private repos show no preview to people without access, so there is nothing to display here.
                 </Note>
               ) : (
                 <LinkCard
@@ -269,8 +387,8 @@ export function PromoteStep({
               />
               {slotControls('social')}
               <Note>
-                GitHub has no API for the social preview. Save the image, then upload it under
-                Settings → Social preview (1280×640).{' '}
+                GitHub has no API for the social preview. Save the image, then upload it under Settings →
+                Social preview (1280×640).{' '}
                 <a
                   className="font-medium text-violet-700 underline dark:text-violet-300"
                   href={`${repoUrl}/settings`}
@@ -287,8 +405,8 @@ export function PromoteStep({
               {site.state === 'ready' && !site.preview.image ? (
                 <>
                   <Note>
-                    Save the generated card into the project&apos;s public folder as og-image.png,
-                    add these tags to the page head, and redeploy.
+                    Save the generated card into the project&apos;s public folder as og-image.png, add these
+                    tags to the page head, and redeploy.
                   </Note>
                   <Snippet
                     value={ogTags(style, site.preview.url)}
@@ -312,11 +430,31 @@ export function PromoteStep({
               </div>
               {slotControls('logo')}
               <Snippet
-                value={'<link rel="icon" type="image/png" href="/logo.png">\n<link rel="apple-touch-icon" href="/logo.png">'}
+                value={
+                  '<link rel="icon" type="image/png" href="/favicon.png">\n<link rel="apple-touch-icon" href="/favicon.png">'
+                }
                 onCopy={(value) => void copy(value, 'Icon tags')}
               />
             </Section>
 
+            {(['favicon', 'avatar'] as const).map((kind) => (
+              <Section
+                key={kind}
+                title={kind === 'avatar' ? 'Vercel avatar · 512 × 512' : 'Favicon · 64 × 64'}
+              >
+                <img
+                  src={sourceOf(kind)}
+                  alt={ASSET_REPO_PATHS[kind].label}
+                  className={kind === 'avatar' ? 'mx-auto size-32 rounded-full' : 'mx-auto size-16'}
+                />
+                {slotControls(kind)}
+                <Note>
+                  {kind === 'avatar'
+                    ? 'Save the PNG and upload it in Vercel project settings. A commit alone will not change the avatar.'
+                    : 'Use the icon tag above if your site serves files from public/.'}
+                </Note>
+              </Section>
+            ))}
             <Section title="README banner">
               <div className="rounded-xl border border-slate-200 p-3 dark:border-white/10">
                 <img
@@ -345,25 +483,53 @@ export function PromoteStep({
             <Section title="Instagram story, 1080×1920">
               <div className="grid place-items-center rounded-xl bg-slate-950/[0.04] p-4 dark:bg-white/[0.05]">
                 <img
-                  src={sourceOf('story')}
+                  src={motion && !custom.story ? svgToDataUrl(storySvg) : sourceOf('story')}
                   alt={`${repo.name} Instagram story`}
                   className="aspect-[9/16] w-44 rounded-2xl object-cover ring-4 ring-slate-900 dark:ring-white/20"
                 />
               </div>
+              {!custom.story && (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <label>
+                    <input type="checkbox" checked={motion} onChange={(e) => setMotion(e.target.checked)} />{' '}
+                    Animate background
+                  </label>
+                  {motion && (
+                    <Button
+                      onClick={() =>
+                        downloadBlob(new Blob([storySvg], { type: 'image/svg+xml' }), 'animated-story.svg')
+                      }
+                    >
+                      Save animated SVG
+                    </Button>
+                  )}
+                </div>
+              )}
               {slotControls('story')}
+              {motion && !custom.story && (
+                <Note>
+                  Animation plays in browsers. Image and pull request use a static PNG for Instagram.
+                </Note>
+              )}
               <Note>
-                The address pill is only a picture. In Instagram, add a Link sticker and place it
-                over the pill so people can tap through.
+                The address pill is only a picture. In Instagram, add a Link sticker and place it over the
+                pill so people can tap through.
               </Note>
             </Section>
             <Section title="Caption">
-              <TextArea key={caption} defaultValue={caption} rows={7} id="promote-caption" aria-label="Story caption" />
+              <TextArea
+                key={caption}
+                defaultValue={caption}
+                rows={7}
+                id="promote-caption"
+                aria-label="Story caption"
+              />
               <div className="flex flex-wrap gap-2">
                 <Button
                   onClick={() =>
                     void copy(
-                      (document.getElementById('promote-caption') as HTMLTextAreaElement | null)
-                        ?.value ?? caption,
+                      (document.getElementById('promote-caption') as HTMLTextAreaElement | null)?.value ??
+                        caption,
                       'Caption',
                     )
                   }
@@ -397,22 +563,32 @@ export function PromoteStep({
                       <Muted>{item.why}</Muted>
                     </span>
                     {item.caution ? (
-                      <span className="block text-xs text-amber-700 dark:text-amber-300">
-                        {item.caution}
-                      </span>
+                      <span className="block text-xs text-amber-700 dark:text-amber-300">{item.caution}</span>
                     ) : null}
                   </button>
                 ))}
               </div>
               <Note>
-                These are suggestions from a built-in list, not a live check. Open the subreddit and
-                read its rules before posting, and post to one at a time.
+                These are suggestions from a built-in list, not a live check. Open the subreddit and read its
+                rules before posting, and post to one at a time.
               </Note>
             </Section>
 
             <Section title={`Draft for r/${subreddit.name}`}>
-              <TextField key={post.title} defaultValue={post.title} maxLength={300} id="promote-title" aria-label="Post title" />
-              <TextArea key={post.body} defaultValue={post.body} rows={12} id="promote-body" aria-label="Post body" />
+              <TextField
+                key={post.title}
+                defaultValue={post.title}
+                maxLength={300}
+                id="promote-title"
+                aria-label="Post title"
+              />
+              <TextArea
+                key={post.body}
+                defaultValue={post.body}
+                rows={12}
+                id="promote-body"
+                aria-label="Post body"
+              />
               <div className="flex flex-wrap gap-2">
                 <Button onClick={() => void copy(fieldValue('promote-title', post.title), 'Title')}>
                   Copy title
@@ -545,8 +721,7 @@ function SiteCard({ site, homepage }: { site: SitePreview; homepage: string }) {
   if (site.state === 'none') {
     return (
       <Note>
-        This repo has no homepage link. Add one on the Apply step, then come back to see what it
-        sends.
+        This repo has no homepage link. Add one on the Apply step, then come back to see what it sends.
       </Note>
     )
   }
@@ -564,8 +739,8 @@ function SiteCard({ site, homepage }: { site: SitePreview; homepage: string }) {
       <>
         <BareLink url={homepage} />
         <Note>
-          {site.message} A chat app shows a bare link like this, and anyone who taps it may hit an
-          error page. Check the deployment, or fix the homepage link.
+          {site.message} A chat app shows a bare link like this, and anyone who taps it may hit an error page.
+          Check the deployment, or fix the homepage link.
         </Note>
       </>
     )
@@ -651,20 +826,14 @@ function SlotControls({
   )
 }
 
-function StyleControls({
-  style,
-  onChange,
-}: {
-  style: BrandStyle
-  onChange: (style: BrandStyle) => void
-}) {
+function StyleControls({ style, onChange }: { style: BrandStyle; onChange: (style: BrandStyle) => void }) {
   return (
     <details className="mt-3 rounded-2xl bg-slate-950/[0.04] p-3 dark:bg-white/[0.05]">
       <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium">
         Style for this repo
       </summary>
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
-        <Field label="Logo style">
+        <Field label="Visual theme">
           <div className="flex flex-wrap gap-1.5">
             {TEMPLATES.map((template) => (
               <Button
@@ -724,14 +893,16 @@ function StyleControls({
             </Button>
           </div>
         </Field>
-        <Field label="Letters on the logo">
-          <TextField
-            value={style.glyph}
-            maxLength={3}
-            aria-label="Letters on the logo"
-            onChange={(event) => onChange({ ...style, glyph: event.target.value })}
-          />
-        </Field>
+        {style.template === 'type' && (
+          <Field label="Letters on the logo">
+            <TextField
+              value={style.glyph}
+              maxLength={3}
+              aria-label="Letters on the logo"
+              onChange={(event) => onChange({ ...style, glyph: event.target.value })}
+            />
+          </Field>
+        )}
         <Field label="Name on cards">
           <TextField
             value={style.title}
@@ -761,4 +932,13 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
       {children}
     </div>
   )
+}
+
+function dataUrl(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(new Error('Could not read the image.'))
+    reader.readAsDataURL(file)
+  })
 }

@@ -22,7 +22,7 @@ const REPO: BrandRepo = {
   homepage: 'https://rekordbox-explorer.vercel.app/',
 }
 
-describe('monogram', () => {
+describe('bloom', () => {
   it.each([
     ['rekordbox-explorer', 'RE'],
     ['GitTidy', 'GT'],
@@ -76,9 +76,13 @@ describe('defaultBrandStyle', () => {
   })
 
   it('picks a template from what the repo is about', () => {
-    expect(defaultBrandStyle(REPO).template).toBe('record')
-    expect(defaultBrandStyle({ ...REPO, name: 'tadpole', description: 'An arcade game', topics: [] }).template).toBe('pixel')
-    expect(defaultBrandStyle({ ...REPO, name: 'notes', description: 'A notes app', topics: [] }).template).toBe('monogram')
+    expect(defaultBrandStyle(REPO).template).toBe('wave')
+    expect(
+      defaultBrandStyle({ ...REPO, name: 'tadpole', description: 'An arcade game', topics: [] }).template,
+    ).toBe('peak')
+    expect(
+      defaultBrandStyle({ ...REPO, name: 'notes', description: 'A notes app', topics: [] }).template,
+    ).toBe('bloom')
   })
 })
 
@@ -95,10 +99,10 @@ describe('sanitizeBrandStyle', () => {
 
   it('keeps valid fields and caps lengths', () => {
     const style = sanitizeBrandStyle(
-      { template: 'pixel', accent: '#112233', isDark: false, glyph: 'ABCDEF', title: 'T'.repeat(99) },
+      { template: 'peak', accent: '#112233', isDark: false, glyph: 'ABCDEF', title: 'T'.repeat(99) },
       REPO,
     )
-    expect(style).toMatchObject({ template: 'pixel', accent: '#112233', isDark: false, glyph: 'ABC' })
+    expect(style).toMatchObject({ template: 'peak', accent: '#112233', isDark: false, glyph: 'ABC' })
     expect(style.title).toHaveLength(40)
   })
 })
@@ -122,7 +126,7 @@ describe('buildAssetSvg', () => {
     expect(document.documentElement.getAttribute('height')).toBe(String(ASSET_SIZES[kind].height))
   })
 
-  it.each(['monogram', 'record', 'pixel'] as const)('renders the %s logo', (template) => {
+  it.each(['bloom', 'wave', 'peak'] as const)('renders the %s logo', (template) => {
     const svg = buildAssetSvg('logo', REPO, { ...defaultBrandStyle(REPO), template })
     expect(new DOMParser().parseFromString(svg, 'image/svg+xml').querySelector('parsererror')).toBeNull()
   })
@@ -158,5 +162,22 @@ describe('assetFileName', () => {
   it('builds a safe file name', () => {
     expect(assetFileName('social', REPO)).toBe('rekordbox-explorer-social-preview.png')
     expect(assetFileName('logo', { ...REPO, name: 'LoS.9x9' })).toBe('los-9x9-logo.png')
+  })
+})
+
+describe('illustrated collection', () => {
+  it('embeds the same artwork for all six destinations and rejects external URLs', () => {
+    const style = defaultBrandStyle(REPO)
+    const image = 'data:image/webp;base64,TXk='
+    for (const kind of Object.keys(ASSET_SIZES) as AssetKind[]) {
+      expect(buildAssetSvg(kind, REPO, style, image)).toContain(image)
+      expect(buildAssetSvg(kind, REPO, style, 'https://unknown.example')).not.toContain('unknown.example')
+    }
+  })
+  it('limits motion to explicitly animated stories', () => {
+    const style = defaultBrandStyle(REPO)
+    expect(buildAssetSvg('story', REPO, style)).not.toContain('animateTransform')
+    expect(buildAssetSvg('story', REPO, style, '', true)).toContain('animateTransform')
+    expect(buildAssetSvg('social', REPO, style, '', true)).not.toContain('animateTransform')
   })
 })

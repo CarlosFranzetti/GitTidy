@@ -1,15 +1,17 @@
 import type { VercelRequest, VercelResponse } from './_lib/vercel.js'
 import { HttpError, parseModelJson, resolveStatus } from './_lib/http.js'
 import {
+  accountId,
   assertBodyWithinLimit,
   assertSameOrigin,
   assertWithinRateLimit,
   readBearerToken,
   resolveGitHubIdentity,
 } from './_lib/guard.js'
-import { resolveProviders, type GenerationMode } from './_lib/providers.js'
+import { profileProviders, type GenerationMode } from './_lib/providers.js'
 
 type GenerateBody = {
+  profile?: string
   repos: Array<{
     name?: string
     fullName?: string
@@ -44,10 +46,7 @@ const FIELD_CHAR_LIMIT = 400
 /** Extra notes carry the repo analysis and the owner's answers, so they get more room. */
 const NOTES_CHAR_LIMIT = 1500
 
-export default async function handler(
-  request: VercelRequest,
-  response: VercelResponse,
-) {
+export default async function handler(request: VercelRequest, response: VercelResponse) {
   response.setHeader('Content-Type', 'application/json')
   response.setHeader('Cache-Control', 'no-store')
   response.setHeader('X-Content-Type-Options', 'nosniff')
@@ -67,14 +66,15 @@ export default async function handler(
 
     const body = parseBody(request.body)
 
-    return response.status(200).json(await createCompletion(body))
+    return response
+      .status(200)
+      .json(await createCompletion(body, body.profile === 'personal' ? await accountId(token) : 0))
   } catch (error: unknown) {
     const status = resolveStatus(error)
     const rawContent = error instanceof HttpError ? error.rawContent : undefined
 
     return response.status(status).json({
-      error:
-        error instanceof Error ? error.message : 'AI preview generation failed.',
+      error: error instanceof Error ? error.message : 'AI preview generation failed.',
       ...(rawContent !== undefined ? { rawContent } : {}),
     })
   }
@@ -179,16 +179,18 @@ function buildPrompts(body: GenerateBody) {
         `Current description: ${clamp(repo.description, FIELD_CHAR_LIMIT) || 'None'}`,
         `Language: ${clamp(repo.language, 80) || 'Unknown'}`,
         `Homepage URL: ${clamp(repo.homepage, 300) || 'None'}`,
-        `Topics: ${(repo.topics ?? []).slice(0, 20).map((topic) => clamp(topic, 50)).join(', ') || 'None'}`,
+        `Topics: ${
+          (repo.topics ?? [])
+            .slice(0, 20)
+            .map((topic) => clamp(topic, 50))
+            .join(', ') || 'None'
+        }`,
         `Project goal: ${clamp(context.projectGoal, FIELD_CHAR_LIMIT) || 'Infer from the repository.'}`,
         `Audience: ${clamp(context.audience, FIELD_CHAR_LIMIT) || 'students, recruiters, collaborators, and indie builders'}`,
         `Deploy target: ${clamp(context.deployTarget, FIELD_CHAR_LIMIT) || 'Infer if possible.'}`,
         `Tone: ${clamp(context.tone, 120) || 'fun, clear, student-builder friendly'}`,
         `Extra notes: ${clamp(context.extraNotes, NOTES_CHAR_LIMIT) || 'None'}`,
-        fenceUntrusted(
-          'Existing README or code analysis',
-          clamp(repo.existingReadme, README_CHAR_LIMIT),
-        ),
+        fenceUntrusted('Existing README or code analysis', clamp(repo.existingReadme, README_CHAR_LIMIT)),
       ].join('\n')
 
   return { systemPrompt, userPrompt, mode }
@@ -207,10 +209,10 @@ function delay(ms: number) {
  * parseable JSON. Transient failures get one retry with backoff; a parse failure
  * moves straight on, since the same model will not suddenly learn the format.
  */
-async function createCompletion(body: GenerateBody) {
+async function createCompletion(body: GenerateBody, id: number) {
   const request = buildPrompts(body)
   const repoName = body.repos[0]?.name ?? 'Repository'
-  const providers = resolveProviders()
+  const providers = profileProviders(body.profile, id)
 
   let lastError: unknown = new HttpError('No AI model was available.', 502)
   let attemptIndex = 0
@@ -222,12 +224,7 @@ async function createCompletion(body: GenerateBody) {
       for (let attempt = 0; attempt < 2; attempt += 1) {
         try {
           const { content, model: label } = await provider.call(model, request)
-          return normalizePreviewPayload(
-            repoName,
-            label,
-            request.mode,
-            parseModelJson(content),
-          )
+          return normalizePreviewPayload(repoName, label, request.mode, parseModelJson(content))
         } catch (error) {
           lastError = error
           const status = resolveStatus(error)
@@ -242,12 +239,7 @@ async function createCompletion(body: GenerateBody) {
   throw lastError
 }
 
-function normalizePreviewPayload(
-  repoName: string,
-  model: string,
-  mode: GenerationMode,
-  value: unknown,
-) {
+function normalizePreviewPayload(repoName: string, model: string, mode: GenerationMode, value: unknown) {
   if (!isRecord(value)) {
     throw new HttpError('The AI response had the wrong shape.', 502)
   }

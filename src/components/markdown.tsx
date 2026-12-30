@@ -1,13 +1,9 @@
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import rehypeRaw from 'rehype-raw'
+import rehypeSanitize from 'rehype-sanitize'
 
-/**
- * Markdown rendering for README content.
- *
- * react-markdown is used without rehype-raw, so raw HTML embedded in a README
- * or returned by the model is escaped rather than executed. Do not add
- * rehype-raw here: this content is untrusted.
- */
+// Parse GitHub HTML first. The sanitizer must remain the final plugin, including for AI drafts.
 const PROSE =
   '[&_h1]:mt-4 [&_h1]:mb-2 [&_h1]:text-lg [&_h1]:font-bold ' +
   '[&_h2]:mt-3 [&_h2]:mb-1 [&_h2]:text-base [&_h2]:font-semibold ' +
@@ -37,6 +33,7 @@ export function Markdown({ children }: { children: string }) {
     <div className={`break-words ${PROSE}`}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
+        rehypePlugins={[rehypeRaw, rehypeSanitize]}
         components={{
           // Force external links to open safely.
           a: ({ node: _node, ...props }) => (
@@ -48,7 +45,7 @@ export function Markdown({ children }: { children: string }) {
             </div>
           ),
           img: ({ node: _node, ...props }) => (
-            <img {...props} loading="lazy" decoding="async" alt={props.alt ?? ''} />
+            <img {...props} referrerPolicy="no-referrer" loading="lazy" decoding="async" alt={props.alt ?? ''} />
           ),
         }}
       >

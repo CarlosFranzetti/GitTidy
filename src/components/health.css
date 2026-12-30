@@ -1,0 +1,44 @@
+@media (max-width: 639px) {
+  .compact-health {
+    table-layout: fixed;
+  }
+  .compact-health :is(th, td):nth-child(n + 3) {
+    display: none;
+  }
+  .compact-health th:nth-child(2) {
+    width: 35%;
+  }
+}
+.health-print {
+  display: none;
+}
+@media print {
+  body:has(.health-print) > :not(.health-print) {
+    display: none !important;
+  }
+  html:has(.health-print),
+  body:has(.health-print),
+  .health-print * {
+    background: white !important;
+    color: black !important;
+    overflow: visible !important;
+    overflow-wrap: anywhere;
+  }
+  .health-print {
+    display: block;
+  }
+  .health-print article + article {
+    break-before: page;
+  }
+  .health-print h2 {
+    font-size: 16pt;
+    font-weight: bold;
+    margin-block: 1rem;
+  }
+  .health-print pre {
+    white-space: pre-wrap;
+  }
+  .health-print table {
+    table-layout: fixed;
+  }
+}

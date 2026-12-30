@@ -1,3 +1,6 @@
+import type { Report } from './features/repos/health'
+import { Docs } from './components/docs'
+import { checked, remember, restore, syncScores, type Scan } from './lib/scans'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActionBar } from './components/action-bar'
 import { Checklist } from './components/checklist'
@@ -10,7 +13,12 @@ import { AnalysisPanel } from './components/analysis-panel'
 import { analysisNotes, analyzeRepository, type RepoAnalysis } from './features/repos/analysis'
 import type { QueuedAsset } from './features/promo/asset-paths'
 import { openTidyPullRequest, tidyBranchName } from './features/github/pull-request'
-import { buildPullRequestBody, buildTidyPack, tidyPackFileName, type QueuedChange } from './features/tidy/pack'
+import {
+  buildPullRequestBody,
+  buildTidyPack,
+  tidyPackFileName,
+  type QueuedChange,
+} from './features/tidy/pack'
 import { createZip } from './lib/zip'
 import { downloadBlob } from './features/promo/rasterize'
 import { RepoDashboard } from './components/repo-dashboard'
@@ -118,9 +126,7 @@ const NOTHING_SELECTED: WriteSelection = {
 function readAuthFragment() {
   if (typeof window === 'undefined') return { token: '', error: '' }
 
-  const hash = window.location.hash.startsWith('#')
-    ? window.location.hash.slice(1)
-    : window.location.hash
+  const hash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : window.location.hash
   const params = new URLSearchParams(hash)
 
   return {
@@ -156,6 +162,7 @@ export default function App() {
   )
   const [expanded, setExpanded] = useState<ComparePane | null>(null)
   const [tone, setTone] = useState<ToneId>('fun')
+  const [sampleAllowed, setSampleAllowed] = useState(false)
   const [notes, setNotes] = useState('')
   const [refinement, setRefinement] = useState('')
 
@@ -164,6 +171,9 @@ export default function App() {
   const [isWriting, setIsWriting] = useState(false)
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null)
   /** Images added from Promote; they ride in the same pull request as the README. */
+  const [snapshot, setSnapshot] = useState<Map<string, Report>>()
+  const [docs, setDocs] = useState<Record<string, string>>({})
+  const [scans, setScans] = useState<Record<number, Scan>>({})
   const [queuedAssets, setQueuedAssets] = useState<QueuedAsset[]>([])
   const [analysis, setAnalysis] = useState<AnalysisState | null>(null)
   const [isAnalysisOpen, setIsAnalysisOpen] = useState(false)
@@ -233,18 +243,57 @@ export default function App() {
     setBusy('')
   }, [])
 
+  const queueForSelection = (repoId: number, asset: QueuedAsset) => {
+    if (inFlightRef.current?.signal.aborted || activeId.current !== repoId) return
+    setQueuedAssets((current) => [...current.filter((item) => item.path !== asset.path), asset])
+  }
+  const activeId = useRef<number | null>(null)
+  const accountRequest = useRef(0)
+  const saveScan = useCallback(
+    (repo: RepoRecord, scan: Scan) => {
+      if (scan.tags === undefined) {
+        const prior = restore(viewerName, [repo])[repo.id]
+        if (prior?.tags !== undefined) scan = { ...scan, tags: prior.tags }
+      }
+      setScans((prev) => ({ ...prev, [repo.id]: scan }))
+      setRepos((prev) => prev.map((r) => (r.id === repo.id ? checked(repo, scan) : r)))
+      if (!remember(viewerName, repo.id, scan)) notify('Browser storage full. This scan is temporary.')
+      if (readStored('gittidy.sync.' + viewerName) === 'yes') {
+        void syncScores(githubToken, [{ id: repo.id, updatedAt: scan.updatedAt, words: scan.words }]).catch(
+          () => notify('Cloud sync unavailable. Using this browser.'),
+        )
+      }
+    },
+    [viewerName, githubToken, notify],
+  )
+
   const loadRepos = useCallback(
     async (token: string) => {
+      const requestId = ++accountRequest.current
       setIsLoadingRepos(true)
 
       try {
-        const [viewer, repoResponses] = await Promise.all([
-          fetchViewer(token),
-          fetchRepositories(token),
-        ])
+        const [viewer, repoResponses] = await Promise.all([fetchViewer(token), fetchRepositories(token)])
 
+        if (requestId !== accountRequest.current) return
         setViewerName(viewer.login || viewer.name || '')
-        setRepos(repoResponses.map((repo) => normalizeGitHubRepo(repo)))
+        const list = repoResponses.map((r) => normalizeGitHubRepo(r))
+        const cached = restore(viewer.login, list)
+        if (readStored('gittidy.sync.' + viewer.login) === 'yes') {
+          try {
+            const rows = await syncScores(token, [])
+            for (const row of rows) {
+              const repo = list.find((r) => r.id === row.id)
+              if (repo && repo.updatedAt === row.updatedAt && !cached[row.id])
+                cached[row.id] = { ...row, checkedAt: '', paths: [], truncated: true }
+            }
+          } catch {
+            notify('Cloud sync unavailable. Using this browser.')
+          }
+        }
+        if (requestId !== accountRequest.current) return
+        setScans(cached)
+        setRepos(list.map((r) => (cached[r.id] ? checked(r, cached[r.id]) : r)))
       } catch (error) {
         notify(errorMessage(error, 'Could not load your repositories.'))
         // A rejected token never recovers, so return to the sign-in screen
@@ -254,7 +303,7 @@ export default function App() {
           setGithubToken('')
         }
       } finally {
-        setIsLoadingRepos(false)
+        if (requestId === accountRequest.current) setIsLoadingRepos(false)
       }
     },
     [notify],
@@ -278,16 +327,19 @@ export default function App() {
       cancelGeneration()
       codeContextRef.current = null
 
+      activeId.current = repo.id
       const selectionId = ++selectionRef.current
       const isCurrent = () => selectionRef.current === selectionId
 
       setGenerated(null)
       setWriteSelection(NOTHING_SELECTED)
       setQueuedAssets([])
+      setDocs({})
       setAnalysis({ repoId: repo.id, result: null, isLoading: true, error: '' })
       setAnswers(readAnswers(repo.fullName))
       setRefinement('')
       setNotes('')
+      setSampleAllowed(false)
       setPane('current')
       setExpanded(null)
       setDebugRaw(null)
@@ -321,17 +373,24 @@ export default function App() {
           codeContext: '',
           isLoading: false,
         })
-        setRepos((current) =>
-          current.map((item) => (item.id === normalized.id ? normalized : item)),
-        )
+        setRepos((current) => current.map((item) => (item.id === normalized.id ? normalized : item)))
 
         // The analysis reads only the file tree, so it never delays the README pane.
         void fetchRepositoryTree(owner, name, details.default_branch, githubToken, controller.signal)
           .then((tree) => {
             if (!isCurrent()) return
+            saveScan(normalized, {
+              words: normalized.readmeWordCount,
+              updatedAt: normalized.updatedAt,
+              checkedAt: new Date().toISOString(),
+              paths: tree.entries.map((e) => e.path),
+              truncated: tree.isTruncated,
+            })
             setAnalysis({
               repoId: normalized.id,
-              result: analyzeRepository(normalized, tree.entries, readmeText, { isTreeTruncated: tree.isTruncated }),
+              result: analyzeRepository(normalized, tree.entries, readmeText, {
+                isTreeTruncated: tree.isTruncated,
+              }),
               isLoading: false,
               error: '',
             })
@@ -349,7 +408,7 @@ export default function App() {
 
         // With no README, fall back to a digest of the repo's config and docs
         // so the model has something real to work from.
-        if (!readmeText) {
+        if (countWords(readmeText) < 20) {
           const digest = fetchRepositoryContextText(
             owner,
             name,
@@ -361,9 +420,7 @@ export default function App() {
 
           void digest.then((context) => {
             if (isCurrent()) {
-              setActiveRepo((current) =>
-                current ? { ...current, codeContext: context } : current,
-              )
+              setActiveRepo((current) => (current ? { ...current, codeContext: context } : current))
             }
           })
         }
@@ -373,7 +430,7 @@ export default function App() {
         setActiveRepo((current) => (current ? { ...current, isLoading: false } : current))
       }
     },
-    [cancelGeneration, githubToken, notify],
+    [cancelGeneration, githubToken, notify, saveScan],
   )
 
   const runGeneration = useCallback(
@@ -397,8 +454,9 @@ export default function App() {
       setDebugRaw(null)
 
       try {
-        const sourceText =
-          activeRepo.readme || activeRepo.codeContext || (await codeContextRef.current) || ''
+        const sourceText = sampleAllowed
+          ? activeRepo.codeContext || (await codeContextRef.current) || activeRepo.readme
+          : activeRepo.readme
         if (controller.signal.aborted) return
 
         const response = await generateSuggestions(
@@ -413,8 +471,7 @@ export default function App() {
                   ? 'Write an accurate GitHub description and topics for this repository.'
                   : 'Make this repository clear, clickable, and portfolio-ready.',
               audience: 'students, recruiters, collaborators, and indie builders',
-              deployTarget:
-                draftHomepage || activeRepo.repo.homepage || 'Vercel if this is a web app',
+              deployTarget: draftHomepage || activeRepo.repo.homepage || 'Vercel if this is a web app',
               tone: toToneString(tone),
               extraNotes:
                 [
@@ -429,9 +486,7 @@ export default function App() {
                   .join('\n') ||
                 'Do not invent features. Use only the repository metadata and existing README.',
             },
-            ...(refinementInput && generated
-              ? { refinementInput, currentReadmeMd: generated.readmeMd }
-              : {}),
+            ...(refinementInput && generated ? { refinementInput, currentReadmeMd: generated.readmeMd } : {}),
           },
           { token: githubToken, signal: controller.signal },
         )
@@ -444,9 +499,7 @@ export default function App() {
         }
 
         setGenerated((current) =>
-          mode === 'metadata' && current
-            ? { ...current, ...preview, readmeMd: current.readmeMd }
-            : preview,
+          mode === 'metadata' && current ? { ...current, ...preview, readmeMd: current.readmeMd } : preview,
         )
 
         if (preview.description) setDraftDescription(preview.description)
@@ -489,7 +542,19 @@ export default function App() {
         }
       }
     },
-    [activeRepo, analysis, answers, draftHomepage, generated, githubToken, language, notes, notify, tone],
+    [
+      sampleAllowed,
+      activeRepo,
+      analysis,
+      answers,
+      draftHomepage,
+      generated,
+      githubToken,
+      language,
+      notes,
+      notify,
+      tone,
+    ],
   )
 
   function toggleSelection(field: keyof WriteSelection) {
@@ -501,8 +566,16 @@ export default function App() {
     .map((topic) => topic.trim().toLowerCase())
     .filter(Boolean)
 
-  const selectedCount =
-    Object.values(writeSelection).filter(Boolean).length + queuedAssets.length
+  const extras = [
+    ...queuedAssets,
+    ...Object.entries(docs).map(([path, content]) => ({
+      path,
+      label: path,
+      bytes: new TextEncoder().encode(content),
+      before: null,
+    })),
+  ]
+  const selectedCount = Object.values(writeSelection).filter(Boolean).length + extras.length
 
   /** Everything ticked on the Apply step, as files and settings, for the pull request and the TidyPack. */
   function collectChanges(): QueuedChange[] {
@@ -517,17 +590,41 @@ export default function App() {
         after: generated.readmeMd,
       })
     }
-    for (const asset of queuedAssets) {
-      changes.push({ kind: 'file', path: asset.path, label: asset.label, before: null, after: asset.bytes })
+    for (const asset of extras) {
+      changes.push({
+        kind: 'file',
+        path: asset.path,
+        label: asset.label,
+        before: asset.before ?? null,
+        after: asset.bytes,
+      })
     }
     if (writeSelection.description) {
-      changes.push({ kind: 'setting', field: 'description', label: 'Description', before: activeRepo.repo.description, after: draftDescription })
+      changes.push({
+        kind: 'setting',
+        field: 'description',
+        label: 'Description',
+        before: activeRepo.repo.description,
+        after: draftDescription,
+      })
     }
     if (writeSelection.topics) {
-      changes.push({ kind: 'setting', field: 'topics', label: 'Topics', before: activeRepo.repo.topics.join(', '), after: parsedTopics.join(', ') })
+      changes.push({
+        kind: 'setting',
+        field: 'topics',
+        label: 'Topics',
+        before: activeRepo.repo.topics.join(', '),
+        after: parsedTopics.join(', '),
+      })
     }
     if (writeSelection.homepage) {
-      changes.push({ kind: 'setting', field: 'homepage', label: 'Homepage', before: activeRepo.repo.homepage, after: draftHomepage.trim() })
+      changes.push({
+        kind: 'setting',
+        field: 'homepage',
+        label: 'Homepage',
+        before: activeRepo.repo.homepage,
+        after: draftHomepage.trim(),
+      })
     }
     return changes
   }
@@ -549,7 +646,7 @@ export default function App() {
     const { owner, name } = splitFullName(activeRepo.repo.fullName)
     const items: string[] = []
 
-    const isPullRequest = writeMode === 'pull-request'
+    const isPullRequest = extras.length > 0 || writeMode === 'pull-request'
     const changes = collectChanges()
     const files = changes.filter((change) => change.kind === 'file')
 
@@ -560,7 +657,7 @@ export default function App() {
           : 'Replace README.md with the generated version',
       )
     }
-    for (const asset of queuedAssets) items.push(`${asset.path} → added, in a pull request`)
+    for (const asset of extras) items.push(`${asset.path} → included, in a pull request`)
     if (writeSelection.description) items.push(`Description → "${draftDescription}"`)
     if (writeSelection.topics) items.push(`Topics → ${parsedTopics.join(', ') || 'none'}`)
     if (writeSelection.homepage) items.push(`Homepage → ${draftHomepage || 'cleared'}`)
@@ -589,13 +686,18 @@ export default function App() {
             title: `Tidy up ${activeRepo.repo.name} with GitTidy`,
             body: buildPullRequestBody(activeRepo.repo.fullName, changes),
             commitMessage: `Tidy up ${files.map((file) => file.label).join(', ')} with GitTidy`,
-            files: files.map((file) => ({ path: file.path, content: file.after })),
+            files: files.map((file) => ({
+              path: file.path,
+              content: file.after,
+              createOnly: Object.hasOwn(docs, file.path),
+            })),
           })
           pullRequestUrl = opened.url
           // The pull request holds the files now; a retry must not open a second one.
           isReadmeWritten = true
           setWriteSelection((current) => ({ ...current, readme: false }))
           setQueuedAssets([])
+          setDocs({})
         }
 
         if (!isPullRequest && writeSelection.readme && generated && !isReadmeWritten) {
@@ -693,10 +795,16 @@ export default function App() {
   }
 
   function disconnect() {
+    accountRequest.current++
+    selectionRef.current++
     inFlightRef.current?.abort()
     cancelGeneration()
     removeStored(TOKEN_KEY)
     setGithubToken('')
+    setSnapshot(undefined)
+    setScans({})
+    setQueuedAssets([])
+    setDocs({})
     setViewerName('')
     setRepos([])
     setActiveRepo(null)
@@ -721,7 +829,7 @@ export default function App() {
 
   // Promote needs only a repo, not a generated draft, so it unlocks with Review.
   const reachable: Step[] = activeRepo
-    ? generated
+    ? generated || extras.length
       ? STEPS.map((s) => s.id)
       : ['pick', 'review', 'promote']
     : ['pick']
@@ -738,9 +846,7 @@ export default function App() {
         onDisconnect={disconnect}
       />
 
-      {toast ? (
-        <Toast message={toast.message} tone={toast.tone} onDismiss={() => setToast(null)} />
-      ) : null}
+      {toast ? <Toast message={toast.message} tone={toast.tone} onDismiss={() => setToast(null)} /> : null}
 
       {!githubToken ? (
         <SignedOut />
@@ -755,6 +861,8 @@ export default function App() {
               onNavigate={(next) => {
                 if (next === 'pick') {
                   cancelGeneration()
+                  selectionRef.current++
+                  inFlightRef.current?.abort()
                   setActiveRepo(null)
                 }
                 setStep(next)
@@ -771,6 +879,11 @@ export default function App() {
           {step === 'pick' || !activeRepo ? (
             <Card className="animate-rise flex-1 p-4 sm:p-5">
               <RepoDashboard
+                snapshot={snapshot}
+                setSnapshot={setSnapshot}
+                githubToken={githubToken}
+                scans={scans}
+                onScan={saveScan}
                 repos={repos}
                 activeRepoId={activeRepo?.repo.id ?? null}
                 isLoading={isLoadingRepos}
@@ -779,34 +892,76 @@ export default function App() {
               />
             </Card>
           ) : step === 'review' ? (
-            <ReviewStep
-              problemCount={currentAnalysis?.result?.problems.length}
-              onOpenAnalysis={() => setIsAnalysisOpen(true)}
-              activeRepo={activeRepo}
-              generated={generated}
-              busy={busy}
-              pane={pane}
-              tone={tone}
-              notes={notes}
-              refinement={refinement}
-              checklist={liveScore?.checklist ?? activeRepo.repo.checklist}
-              score={liveScore?.score ?? activeRepo.repo.score}
-              debugRaw={debugRaw}
-              language={language}
-              onLanguageChange={setLanguage}
-              onExpand={setExpanded}
-              onPaneChange={setPane}
-              onToneChange={setTone}
-              onNotesChange={setNotes}
-              onRefinementChange={setRefinement}
-              onGenerate={() => void runGeneration('full')}
-              onGenerateMetadata={() => void runGeneration('metadata')}
-              onRefine={() => void runGeneration('full', refinement.trim())}
-              onDismissDebug={() => setDebugRaw(null)}
-              onContinue={() => setStep('apply')}
-              onCopy={() => void handleCopy()}
-              onDownload={handleDownload}
-            />
+            <>
+              {activeRepo.repo.readmeWordCount < 20 && !activeRepo.isLoading && (
+                <div className="mb-2 text-xs">
+                  <label className="flex min-h-10 items-center gap-2">
+                    <input
+                      type="checkbox"
+                      disabled={!activeRepo.codeContext}
+                      checked={sampleAllowed}
+                      onChange={(e) => setSampleAllowed(e.target.checked)}
+                    />{' '}
+                    Include project docs, config and entry point excerpts in AI requests
+                  </label>
+                  <details>
+                    <summary className="cursor-pointer underline">Review sample before generating</summary>
+                    <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all">
+                      {activeRepo.codeContext || activeRepo.readme || 'No sample available yet'}
+                    </pre>
+                  </details>
+                </div>
+              )}
+              <Docs
+                key={activeRepo.repo.id}
+                repo={activeRepo.repo}
+                paths={scans[activeRepo.repo.id]?.truncated ? undefined : scans[activeRepo.repo.id]?.paths}
+                readme={generated?.readmeMd || activeRepo.readme}
+                selected={docs}
+                onChange={setDocs}
+                onReadme={(value: string) => {
+                  setGenerated({
+                    ...generated,
+                    repoName: activeRepo.repo.name,
+                    description: draftDescription,
+                    topics: parsedTopics,
+                    deploySuggestion: '',
+                    readmeMd: value,
+                    model: 'local editor',
+                  })
+                  setWriteSelection((prev) => ({ ...prev, readme: true }))
+                  setPane('generated')
+                }}
+              />
+              <ReviewStep
+                problemCount={currentAnalysis?.result?.problems.length}
+                onOpenAnalysis={() => setIsAnalysisOpen(true)}
+                activeRepo={activeRepo}
+                generated={generated}
+                busy={busy}
+                pane={pane}
+                tone={tone}
+                notes={notes}
+                refinement={refinement}
+                checklist={liveScore?.checklist ?? activeRepo.repo.checklist}
+                score={liveScore?.score ?? activeRepo.repo.score}
+                debugRaw={debugRaw}
+                language={language}
+                onLanguageChange={setLanguage}
+                onExpand={setExpanded}
+                onPaneChange={setPane}
+                onToneChange={setTone}
+                onNotesChange={setNotes}
+                onRefinementChange={setRefinement}
+                onGenerate={() => void runGeneration('full')}
+                onGenerateMetadata={() => void runGeneration('metadata')}
+                onRefine={() => void runGeneration('full', refinement.trim())}
+                onDismissDebug={() => setDebugRaw(null)}
+                onContinue={() => setStep('apply')}
+                onCopy={() => void handleCopy()}
+                onDownload={handleDownload}
+              />
+            </>
           ) : step === 'promote' ? (
             <PromoteStep
               key={activeRepo.repo.id}
@@ -818,15 +973,10 @@ export default function App() {
                 setBrandStyles((current) => ({ ...current, [fullName]: next }))
                 writeStored(BRAND_KEY_PREFIX + fullName, JSON.stringify(next))
               }}
-              onBack={() => setStep(generated ? 'apply' : 'review')}
+              onBack={() => setStep(generated || extras.length ? 'apply' : 'review')}
               notify={notify}
               queuedPaths={queuedAssets.map((asset) => asset.path)}
-              onQueueAsset={(asset) =>
-                setQueuedAssets((current) => [
-                  ...current.filter((item) => item.path !== asset.path),
-                  asset,
-                ])
-              }
+              onQueueAsset={(asset) => queueForSelection(activeRepo.repo.id, asset)}
             />
           ) : (
             <ApplyStep
@@ -844,12 +994,13 @@ export default function App() {
               onHomepageChange={setDraftHomepage}
               onBack={() => setStep('review')}
               onApply={requestApply}
-              writeMode={writeMode}
+              writeMode={extras.length ? 'pull-request' : writeMode}
               onWriteModeChange={setWriteMode}
-              queuedAssets={queuedAssets}
-              onRemoveAsset={(path) =>
+              queuedAssets={extras}
+              onRemoveAsset={(path) => {
+                setDocs((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => k !== path)))
                 setQueuedAssets((current) => current.filter((asset) => asset.path !== path))
-              }
+              }}
               onDownloadPack={downloadTidyPack}
             />
           )}
@@ -877,9 +1028,7 @@ export default function App() {
         <ReadmeEditor
           title={expanded === 'current' ? 'Current README' : 'Generated README'}
           value={
-            expanded === 'current'
-              ? activeRepo.readme || activeRepo.codeContext
-              : (generated?.readmeMd ?? '')
+            expanded === 'current' ? activeRepo.readme || activeRepo.codeContext : (generated?.readmeMd ?? '')
           }
           onSave={
             expanded === 'generated' && generated
@@ -939,6 +1088,7 @@ function Header({
 
       <div className="flex shrink-0 items-center gap-2">
         <SettingsMenu
+          login={viewerName}
           theme={theme}
           font={font}
           onThemeChange={onThemeChange}
@@ -978,8 +1128,8 @@ function SignedOut() {
       </h1>
       <p className="mt-3 max-w-sm text-base leading-relaxed">
         <Muted>
-          GitTidy scores your repositories, drafts a better README, description and
-          topics, then writes back only the parts you tick.
+          GitTidy scores your repositories, drafts a better README, description and topics, then writes back
+          only the parts you tick.
         </Muted>
       </p>
       <Button
@@ -1057,7 +1207,7 @@ function ReviewStep({
 
   return (
     <div className="animate-rise flex flex-1 flex-col">
-      <Card className="flex-1 p-4 sm:p-5">
+      <Card className="flex-1 p-3 sm:p-5">
         {/* On phones the README leads and the controls follow, so the thing
             the user came to read is on the first screen. The sidebar returns to
             the left at xl, where there is room for both. */}
@@ -1128,11 +1278,7 @@ function ReviewStep({
 
             {/* Metadata-only path: fixes description and topics without spending
                 a README generation, which is the flakiest and slowest call. */}
-            <Button
-              onClick={onGenerateMetadata}
-              disabled={isBusy || activeRepo.isLoading}
-              className="w-full"
-            >
+            <Button onClick={onGenerateMetadata} disabled={isBusy || activeRepo.isLoading} className="w-full">
               {busy === 'metadata' ? (
                 <>
                   <Spinner className="h-4 w-4" /> Drafting…
@@ -1224,7 +1370,12 @@ function ReviewStep({
           </>
         ) : (
           <>
-            <Button variant="primary" onClick={onGenerate} disabled={isBusy || activeRepo.isLoading} className="flex-1">
+            <Button
+              variant="primary"
+              onClick={onGenerate}
+              disabled={isBusy || activeRepo.isLoading}
+              className="flex-1"
+            >
               {busy === 'generate' ? (
                 <>
                   <Spinner className="h-4 w-4" /> Generating…
@@ -1358,8 +1509,7 @@ function ApplyStep({
             ) : null}
             {invalidTopics.length > 0 ? (
               <p className="mt-1.5 text-xs text-rose-600 dark:text-rose-300">
-                GitHub only accepts lowercase letters, numbers and hyphens. Fix:{' '}
-                {invalidTopics.join(', ')}
+                GitHub only accepts lowercase letters, numbers and hyphens. Fix: {invalidTopics.join(', ')}
               </p>
             ) : null}
           </WriteRow>
@@ -1392,7 +1542,7 @@ function ApplyStep({
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold">{asset.label}</span>
                 <span className="block truncate text-xs">
-                  <Muted>Adds {asset.path}, from the Promote step</Muted>
+                  <Muted>{asset.path} · pull request only</Muted>
                 </span>
               </span>
               <Button onClick={() => onRemoveAsset(asset.path)} aria-label={`Remove ${asset.label}`}>
@@ -1411,12 +1561,14 @@ function ApplyStep({
               label="One pull request"
               summary="All file changes in one commit, for you to merge."
             />
-            <WriteModeOption
-              checked={writeMode === 'direct'}
-              onSelect={() => onWriteModeChange('direct')}
-              label="Straight to the default branch"
-              summary="The README is committed right away."
-            />
+            {queuedAssets.length === 0 && (
+              <WriteModeOption
+                checked={writeMode === 'direct'}
+                onSelect={() => onWriteModeChange('direct')}
+                label="Straight to the default branch"
+                summary="The README is committed right away."
+              />
+            )}
           </div>
         </fieldset>
 
