@@ -7,7 +7,8 @@ export type PendingAction = {
   items: string[]
   note?: string
   confirmLabel: string
-  run: () => Promise<void>
+  /** May return the message to show on success, such as a pull request link. */
+  run: () => Promise<string | void>
 }
 
 type Props = {

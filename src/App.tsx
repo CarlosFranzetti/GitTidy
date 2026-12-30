@@ -6,7 +6,14 @@ import { ReadmeCompare, type ComparePane } from './components/readme-compare'
 import { ReadmeEditor } from './components/readme-editor'
 import { DeployHelp } from './components/deploy-help'
 import { PromoteStep } from './components/promote-step'
-import { RepoPicker } from './components/repo-picker'
+import { AnalysisPanel } from './components/analysis-panel'
+import { analysisNotes, analyzeRepository, type RepoAnalysis } from './features/repos/analysis'
+import type { QueuedAsset } from './features/promo/asset-paths'
+import { openTidyPullRequest, tidyBranchName } from './features/github/pull-request'
+import { buildPullRequestBody, buildTidyPack, tidyPackFileName, type QueuedChange } from './features/tidy/pack'
+import { createZip } from './lib/zip'
+import { downloadBlob } from './features/promo/rasterize'
+import { RepoDashboard } from './components/repo-dashboard'
 import { SettingsMenu } from './components/settings-menu'
 import { Stepper } from './components/stepper'
 import { Toast, type ToastTone } from './components/toast'
@@ -19,6 +26,7 @@ import {
   fetchRepositoryContextText,
   fetchRepositoryDetails,
   fetchRepositoryReadme,
+  fetchRepositoryTree,
   fetchViewer,
   GitHubClientError,
   updateRepositoryMetadata,
@@ -46,6 +54,22 @@ const TOKEN_KEY = 'gittidy.github-token'
 const THEME_KEY = 'gittidy.theme'
 const FONT_KEY = 'gittidy.font'
 const LANGUAGE_KEY = 'gittidy.language'
+/** The owner's answers to the analysis questions; the repo's full name is appended. */
+const ANSWERS_KEY_PREFIX = 'gittidy.answers.'
+
+function readAnswers(fullName: string): Record<string, string> {
+  try {
+    const parsed: unknown = JSON.parse(readStored(ANSWERS_KEY_PREFIX + fullName) ?? '{}')
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    return Object.fromEntries(
+      Object.entries(parsed).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
+    )
+  } catch {
+    return {}
+  }
+}
+
+type AnalysisState = { repoId: number; result: RepoAnalysis | null; isLoading: boolean; error: string }
 /** Per-repo style for generated promo images; the repo's full name is appended. */
 const BRAND_KEY_PREFIX = 'gittidy.brand.'
 
@@ -75,6 +99,8 @@ type WriteSelection = {
   topics: boolean
   homepage: boolean
 }
+
+type WriteMode = 'pull-request' | 'direct'
 
 const NOTHING_SELECTED: WriteSelection = {
   readme: false,
@@ -137,6 +163,13 @@ export default function App() {
   const [busy, setBusy] = useState<'' | 'generate' | 'metadata' | 'refine'>('')
   const [isWriting, setIsWriting] = useState(false)
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null)
+  /** Images added from Promote; they ride in the same pull request as the README. */
+  const [queuedAssets, setQueuedAssets] = useState<QueuedAsset[]>([])
+  const [analysis, setAnalysis] = useState<AnalysisState | null>(null)
+  const [isAnalysisOpen, setIsAnalysisOpen] = useState(false)
+  const [answers, setAnswers] = useState<Record<string, string>>({})
+  /** A pull request is the default: nothing lands on the default branch until the owner merges. */
+  const [writeMode, setWriteMode] = useState<WriteMode>('pull-request')
 
   const [toast, setToast] = useState<{ message: string; tone: ToastTone } | null>(() => {
     const error = readAuthFragment().error
@@ -250,6 +283,9 @@ export default function App() {
 
       setGenerated(null)
       setWriteSelection(NOTHING_SELECTED)
+      setQueuedAssets([])
+      setAnalysis({ repoId: repo.id, result: null, isLoading: true, error: '' })
+      setAnswers(readAnswers(repo.fullName))
       setRefinement('')
       setNotes('')
       setPane('current')
@@ -288,6 +324,28 @@ export default function App() {
         setRepos((current) =>
           current.map((item) => (item.id === normalized.id ? normalized : item)),
         )
+
+        // The analysis reads only the file tree, so it never delays the README pane.
+        void fetchRepositoryTree(owner, name, details.default_branch, githubToken, controller.signal)
+          .then((tree) => {
+            if (!isCurrent()) return
+            setAnalysis({
+              repoId: normalized.id,
+              result: analyzeRepository(normalized, tree.entries, readmeText, { isTreeTruncated: tree.isTruncated }),
+              isLoading: false,
+              error: '',
+            })
+          })
+          .catch(() => {
+            if (!isCurrent() || controller.signal.aborted) return
+            setAnalysis({
+              repoId: normalized.id,
+              // Still useful without the tree: description, topics and README rules apply.
+              result: analyzeRepository(normalized, [], readmeText),
+              isLoading: false,
+              error: 'Could not read the file list, so file checks are missing.',
+            })
+          })
 
         // With no README, fall back to a digest of the repo's config and docs
         // so the model has something real to work from.
@@ -358,9 +416,18 @@ export default function App() {
               deployTarget:
                 draftHomepage || activeRepo.repo.homepage || 'Vercel if this is a web app',
               tone: toToneString(tone),
-              extraNotes: notes.trim()
-                ? `User notes: ${notes.trim()}`
-                : 'Do not invent features. Use only the repository metadata and existing README.',
+              extraNotes:
+                [
+                  analysisNotes(
+                    analysis?.repoId === activeRepo.repo.id ? analysis.result : null,
+                    answers,
+                    1100,
+                  ),
+                  notes.trim() ? `User notes: ${notes.trim()}` : '',
+                ]
+                  .filter(Boolean)
+                  .join('\n') ||
+                'Do not invent features. Use only the repository metadata and existing README.',
             },
             ...(refinementInput && generated
               ? { refinementInput, currentReadmeMd: generated.readmeMd }
@@ -422,7 +489,7 @@ export default function App() {
         }
       }
     },
-    [activeRepo, draftHomepage, generated, githubToken, language, notes, notify, tone],
+    [activeRepo, analysis, answers, draftHomepage, generated, githubToken, language, notes, notify, tone],
   )
 
   function toggleSelection(field: keyof WriteSelection) {
@@ -434,7 +501,47 @@ export default function App() {
     .map((topic) => topic.trim().toLowerCase())
     .filter(Boolean)
 
-  const selectedCount = Object.values(writeSelection).filter(Boolean).length
+  const selectedCount =
+    Object.values(writeSelection).filter(Boolean).length + queuedAssets.length
+
+  /** Everything ticked on the Apply step, as files and settings, for the pull request and the TidyPack. */
+  function collectChanges(): QueuedChange[] {
+    if (!activeRepo) return []
+    const changes: QueuedChange[] = []
+    if (writeSelection.readme && generated) {
+      changes.push({
+        kind: 'file',
+        path: activeRepo.readmePath || 'README.md',
+        label: 'README',
+        before: activeRepo.readme || null,
+        after: generated.readmeMd,
+      })
+    }
+    for (const asset of queuedAssets) {
+      changes.push({ kind: 'file', path: asset.path, label: asset.label, before: null, after: asset.bytes })
+    }
+    if (writeSelection.description) {
+      changes.push({ kind: 'setting', field: 'description', label: 'Description', before: activeRepo.repo.description, after: draftDescription })
+    }
+    if (writeSelection.topics) {
+      changes.push({ kind: 'setting', field: 'topics', label: 'Topics', before: activeRepo.repo.topics.join(', '), after: parsedTopics.join(', ') })
+    }
+    if (writeSelection.homepage) {
+      changes.push({ kind: 'setting', field: 'homepage', label: 'Homepage', before: activeRepo.repo.homepage, after: draftHomepage.trim() })
+    }
+    return changes
+  }
+
+  function downloadTidyPack() {
+    if (!activeRepo) return
+    const changes = collectChanges()
+    if (changes.length === 0) {
+      notify('Tick or add at least one change first.')
+      return
+    }
+    const zip = createZip(buildTidyPack(activeRepo.repo.fullName, changes))
+    downloadBlob(new Blob([zip], { type: 'application/zip' }), tidyPackFileName(activeRepo.repo.name))
+  }
 
   function requestApply() {
     if (!activeRepo || selectedCount === 0) return
@@ -442,7 +549,18 @@ export default function App() {
     const { owner, name } = splitFullName(activeRepo.repo.fullName)
     const items: string[] = []
 
-    if (writeSelection.readme) items.push('Replace README.md with the generated version')
+    const isPullRequest = writeMode === 'pull-request'
+    const changes = collectChanges()
+    const files = changes.filter((change) => change.kind === 'file')
+
+    if (writeSelection.readme) {
+      items.push(
+        isPullRequest
+          ? 'README.md → new version, in a pull request'
+          : 'Replace README.md with the generated version',
+      )
+    }
+    for (const asset of queuedAssets) items.push(`${asset.path} → added, in a pull request`)
     if (writeSelection.description) items.push(`Description → "${draftDescription}"`)
     if (writeSelection.topics) items.push(`Topics → ${parsedTopics.join(', ') || 'none'}`)
     if (writeSelection.homepage) items.push(`Homepage → ${draftHomepage || 'cleared'}`)
@@ -450,13 +568,37 @@ export default function App() {
     // Survives a retry from the same dialog, where a second README write would
     // send the replaced SHA and be refused.
     let isReadmeWritten = false
+    let pullRequestUrl = ''
 
     setPendingAction({
       title: `Write to ${activeRepo.repo.fullName}?`,
       items,
+      note:
+        isPullRequest && files.length > 0
+          ? 'File changes go into one pull request; nothing reaches the default branch until you merge it. Description, topics and homepage are repo settings, so they change now.'
+          : undefined,
       confirmLabel: `Apply ${selectedCount} change${selectedCount === 1 ? '' : 's'}`,
       run: async () => {
-        if (writeSelection.readme && generated && !isReadmeWritten) {
+        if (isPullRequest && files.length > 0 && !pullRequestUrl) {
+          const opened = await openTidyPullRequest({
+            owner,
+            repo: name,
+            token: githubToken,
+            baseBranch: activeRepo.repo.defaultBranch,
+            branchName: tidyBranchName(),
+            title: `Tidy up ${activeRepo.repo.name} with GitTidy`,
+            body: buildPullRequestBody(activeRepo.repo.fullName, changes),
+            commitMessage: `Tidy up ${files.map((file) => file.label).join(', ')} with GitTidy`,
+            files: files.map((file) => ({ path: file.path, content: file.after })),
+          })
+          pullRequestUrl = opened.url
+          // The pull request holds the files now; a retry must not open a second one.
+          isReadmeWritten = true
+          setWriteSelection((current) => ({ ...current, readme: false }))
+          setQueuedAssets([])
+        }
+
+        if (!isPullRequest && writeSelection.readme && generated && !isReadmeWritten) {
           const written = await updateRepositoryReadme({
             owner,
             repo: name,
@@ -497,13 +639,14 @@ export default function App() {
           } catch (error) {
             if (!isReadmeWritten) throw error
             throw new Error(
-              `The README was written, but the rest failed. ${errorMessage(error, '')}`.trim(),
+              `${pullRequestUrl ? `The pull request is open (${pullRequestUrl})` : 'The README was written'}, but the rest failed. ${errorMessage(error, '')}`.trim(),
               { cause: error },
             )
           }
         }
 
         await selectRepo(activeRepo.repo)
+        return pullRequestUrl ? `Pull request opened: ${pullRequestUrl}` : undefined
       },
     })
   }
@@ -513,9 +656,9 @@ export default function App() {
 
     setIsWriting(true)
     try {
-      await pendingAction.run()
+      const message = await pendingAction.run()
       setPendingAction(null)
-      notify('Changes written to GitHub.', 'success')
+      notify(message || 'Changes written to GitHub.', 'success')
       setStep('review')
     } catch (error) {
       notify(errorMessage(error, 'The GitHub write failed.'))
@@ -560,6 +703,8 @@ export default function App() {
     setGenerated(null)
     setStep('pick')
   }
+
+  const currentAnalysis = activeRepo && analysis?.repoId === activeRepo.repo.id ? analysis : null
 
   // Live score reflecting unsaved drafts, so the health panel responds as you type.
   const liveScore = activeRepo
@@ -625,7 +770,7 @@ export default function App() {
 
           {step === 'pick' || !activeRepo ? (
             <Card className="animate-rise flex-1 p-4 sm:p-5">
-              <RepoPicker
+              <RepoDashboard
                 repos={repos}
                 activeRepoId={activeRepo?.repo.id ?? null}
                 isLoading={isLoadingRepos}
@@ -635,6 +780,8 @@ export default function App() {
             </Card>
           ) : step === 'review' ? (
             <ReviewStep
+              problemCount={currentAnalysis?.result?.problems.length}
+              onOpenAnalysis={() => setIsAnalysisOpen(true)}
               activeRepo={activeRepo}
               generated={generated}
               busy={busy}
@@ -673,6 +820,13 @@ export default function App() {
               }}
               onBack={() => setStep(generated ? 'apply' : 'review')}
               notify={notify}
+              queuedPaths={queuedAssets.map((asset) => asset.path)}
+              onQueueAsset={(asset) =>
+                setQueuedAssets((current) => [
+                  ...current.filter((item) => item.path !== asset.path),
+                  asset,
+                ])
+              }
             />
           ) : (
             <ApplyStep
@@ -690,10 +844,34 @@ export default function App() {
               onHomepageChange={setDraftHomepage}
               onBack={() => setStep('review')}
               onApply={requestApply}
+              writeMode={writeMode}
+              onWriteModeChange={setWriteMode}
+              queuedAssets={queuedAssets}
+              onRemoveAsset={(path) =>
+                setQueuedAssets((current) => current.filter((asset) => asset.path !== path))
+              }
+              onDownloadPack={downloadTidyPack}
             />
           )}
         </main>
       )}
+
+      {isAnalysisOpen && activeRepo ? (
+        <AnalysisPanel
+          repoName={activeRepo.repo.name}
+          description={activeRepo.repo.description}
+          analysis={currentAnalysis?.result ?? null}
+          isLoading={currentAnalysis?.isLoading ?? true}
+          error={currentAnalysis?.error ?? ''}
+          answers={answers}
+          onAnswer={(question, answer) => {
+            const next = { ...answers, [question]: answer }
+            setAnswers(next)
+            writeStored(ANSWERS_KEY_PREFIX + activeRepo.repo.fullName, JSON.stringify(next))
+          }}
+          onClose={() => setIsAnalysisOpen(false)}
+        />
+      ) : null}
 
       {expanded && activeRepo ? (
         <ReadmeEditor
@@ -821,6 +999,8 @@ function SignedOut() {
 }
 
 function ReviewStep({
+  problemCount,
+  onOpenAnalysis,
   activeRepo,
   generated,
   busy,
@@ -855,6 +1035,8 @@ function ReviewStep({
   refinement: string
   checklist: RepoRecord['checklist']
   score: number
+  problemCount?: number
+  onOpenAnalysis: () => void
   debugRaw: string | null
   language: Language
   onLanguageChange: (language: Language) => void
@@ -881,7 +1063,14 @@ function ReviewStep({
             the left at xl, where there is room for both. */}
         <div className="grid gap-4 xl:grid-cols-[260px_1fr]">
           <div className="order-2 space-y-3 xl:order-1">
-            <Checklist checklist={checklist} score={score} />
+            <Checklist
+              checklist={checklist}
+              // Once there are drafts: the repo as it is now → with the ticked drafts applied.
+              score={generated ? activeRepo.repo.score : score}
+              scoreAfter={generated ? score : undefined}
+              problemCount={problemCount}
+              onOpenAnalysis={onOpenAnalysis}
+            />
 
             <details className="rounded-2xl border border-slate-200 dark:border-white/10">
               <summary className="flex min-h-11 cursor-pointer list-none items-center px-4 text-sm font-medium">
@@ -1069,7 +1258,17 @@ function ApplyStep({
   onHomepageChange,
   onBack,
   onApply,
+  writeMode,
+  onWriteModeChange,
+  queuedAssets,
+  onRemoveAsset,
+  onDownloadPack,
 }: {
+  writeMode: WriteMode
+  onWriteModeChange: (mode: WriteMode) => void
+  queuedAssets: QueuedAsset[]
+  onRemoveAsset: (path: string) => void
+  onDownloadPack: () => void
   repo: RepoRecord
   generated: AiSuggestions | null
   selection: WriteSelection
@@ -1184,6 +1383,50 @@ function ApplyStep({
           {/* Rendered whether or not the row is ticked, so someone who has not
               deployed yet still finds out how — it is the most common gap. */}
           {!homepage.trim() ? <DeployHelp /> : null}
+
+          {queuedAssets.map((asset) => (
+            <div
+              key={asset.path}
+              className="flex items-center gap-3 rounded-2xl border border-violet-400 bg-violet-50/60 p-3 dark:border-violet-400/50 dark:bg-violet-400/[0.07]"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold">{asset.label}</span>
+                <span className="block truncate text-xs">
+                  <Muted>Adds {asset.path}, from the Promote step</Muted>
+                </span>
+              </span>
+              <Button onClick={() => onRemoveAsset(asset.path)} aria-label={`Remove ${asset.label}`}>
+                Remove
+              </Button>
+            </div>
+          ))}
+        </div>
+
+        <fieldset className="mt-5">
+          <legend className="text-sm font-semibold">How to write the files</legend>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            <WriteModeOption
+              checked={writeMode === 'pull-request'}
+              onSelect={() => onWriteModeChange('pull-request')}
+              label="One pull request"
+              summary="All file changes in one commit, for you to merge."
+            />
+            <WriteModeOption
+              checked={writeMode === 'direct'}
+              onSelect={() => onWriteModeChange('direct')}
+              label="Straight to the default branch"
+              summary="The README is committed right away."
+            />
+          </div>
+        </fieldset>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Button onClick={onDownloadPack} disabled={selectedCount === 0}>
+            Download TidyPack
+          </Button>
+          <span className="text-xs">
+            <Muted>A zip of the old and new versions of everything ticked here.</Muted>
+          </span>
         </div>
       </Card>
 
@@ -1207,6 +1450,42 @@ function ApplyStep({
         </Button>
       </ActionBar>
     </div>
+  )
+}
+
+function WriteModeOption({
+  checked,
+  onSelect,
+  label,
+  summary,
+}: {
+  checked: boolean
+  onSelect: () => void
+  label: string
+  summary: string
+}) {
+  return (
+    <label
+      className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-2xl border p-3 transition ${
+        checked
+          ? 'border-violet-400 bg-violet-50/60 dark:border-violet-400/50 dark:bg-violet-400/[0.07]'
+          : 'border-slate-200 dark:border-white/10'
+      }`}
+    >
+      <input
+        type="radio"
+        name="write-mode"
+        checked={checked}
+        onChange={onSelect}
+        className="mt-0.5 h-5 w-5 shrink-0 accent-violet-600"
+      />
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold">{label}</span>
+        <span className="block text-xs">
+          <Muted>{summary}</Muted>
+        </span>
+      </span>
+    </label>
   )
 }
 

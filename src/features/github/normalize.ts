@@ -4,8 +4,10 @@ import { scoreRepository } from '../repos/scoring'
 
 export function normalizeGitHubRepo(
   repo: GitHubRepoResponse,
-  readmeWordCount = 0,
+  /** Leave out when the README has not been fetched; the list call does not include it. */
+  checkedReadmeWords?: number,
 ): RepoRecord {
+  const readmeWordCount = checkedReadmeWords ?? 0
   const description = repo.description ?? ''
   const homepage = repo.homepage ?? ''
   const topics = repo.topics ?? []
@@ -28,6 +30,10 @@ export function normalizeGitHubRepo(
     topics,
     defaultBranch: repo.default_branch,
     readmeWordCount,
+    stars: repo.stargazers_count ?? 0,
+    isArchived: repo.archived ?? false,
+    isFork: repo.fork ?? false,
+    isReadmeChecked: checkedReadmeWords !== undefined,
     score,
     scoreBreakdown,
     checklist,

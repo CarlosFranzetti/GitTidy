@@ -219,10 +219,33 @@ export async function fetchReadmeContent(
 }
 
 type GitTreeResponse = {
+  truncated?: boolean
   tree?: Array<{
     path?: string
     type?: string
+    size?: number
   }>
+}
+
+/** Every path in the repo with its size, for the analysis. GitHub cuts very large trees short. */
+export async function fetchRepositoryTree(
+  owner: string,
+  repo: string,
+  branch: string,
+  token: string,
+  signal?: AbortSignal,
+) {
+  const tree = await requestJson<GitTreeResponse>(
+    `/repos/${owner}/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
+    token,
+    signal,
+  )
+  return {
+    entries: (tree.tree ?? [])
+      .filter((entry) => entry.path && entry.type === 'blob')
+      .map((entry) => ({ path: entry.path as string, size: entry.size, type: 'blob' })),
+    isTruncated: Boolean(tree.truncated),
+  }
 }
 
 /**

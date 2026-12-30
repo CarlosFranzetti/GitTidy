@@ -2,51 +2,37 @@
   <img src="docs/brand/gittidy-logo.png" alt="GitTidy" width="200">
 </p>
 
-# GitTidy
+# GitTidy 🚀✨
 
 Polish the repo before anyone clicks it.
 
-GitTidy scores how well your GitHub repositories present themselves, drafts a
-better README, description and topics with AI, and writes back **only** the
-parts you tick.
+GitTidy scores how well your GitHub repositories present themselves, drafts a better README, description, and topics with AI, and writes back **only** the parts you tick.
 
-**Live:** <https://git-tidy.vercel.app>
+**Live Demo:** [git-tidy.vercel.app](https://git-tidy.vercel.app)
 
 ---
 
-## How it works
+## ✨ Features
 
-**Pick → Review → Apply → Promote.** One screen each.
+- 📊 **Repo Health Score:** Live checklist showing your score before and after your drafts.
+- 🤖 **AI-Powered Drafts:** Generates READMEs, descriptions, topics, and homepages using Gemini with an OpenRouter fallback.
+- 📝 **Full-Screen README Editor:** Markdown preview with plain English refinement and support for 12 languages and 4 tones.
+- 🛡️ **Safe & Transparent:** Nothing reaches GitHub without an explicit confirmation. File changes go into a single pull request!
+- 🎨 **Promote Mode:** Generate logos, social previews, banners, and Reddit post drafts once your repo is tidy.
 
-Pick a repo (scored 0–100, worst first). Review the current README against the
-generated one — tap either to open it full screen, and edit the draft by hand if
-you want. Then tick exactly what to write.
+---
 
-Every value is shown before you confirm, and anything unticked is left
-untouched. **Nothing reaches GitHub without an explicit confirmation.**
+## 🛠️ Tech Stack
 
-Once a repo is tidy, **Promote** shows what people see when you send its link
-and gives you the images and copy to share it. That step never writes to GitHub.
+- React 19
+- TypeScript
+- Tailwind v4
+- Vite
+- Vercel Functions
 
-Just need metadata? **Suggest description + topics only** skips the README
-entirely — faster, and far less likely to hit a rate limit.
+---
 
-## Features
-
-- Repo health score with a live checklist
-- Independent write choices: README, description, topics, homepage
-- Full-screen README editor with markdown preview
-- Refine in plain English, or translate into 12 languages
-- Four tones — fun, professional, minimal, technical
-- No README? It reads `package.json`, docs and config instead
-- Topic validation before anything is sent
-- Deploy guides when a repo has no live link
-- Link preview check for the repo link and the live site
-- Generated logo, social preview, README banner and Instagram story, styled per repo
-- Reddit post draft with suggested subreddits
-- Dark by default, with light/auto and three self-hosted typefaces
-
-## Setup
+## 🚀 Quick Start Setup
 
 Needs Node 24, the version Vercel builds and runs it on.
 
@@ -56,10 +42,10 @@ npm run dev        # UI only, port 5173
 npm run dev:full   # full stack, port 3000
 ```
 
-`.env.local`:
+Create a `.env.local` file:
 
 ```env
-GEMINI_API_KEY=          # optional but recommended — see docs/GEMINI-SETUP.md
+GEMINI_API_KEY=          # optional but recommended
 OPENROUTER_API_KEY=      # fallback provider
 GITHUB_CLIENT_ID=
 GITHUB_CLIENT_SECRET=
@@ -67,27 +53,25 @@ GITHUB_CLIENT_SECRET=
 
 OAuth callback URL: `http://localhost:3000/api/github/oauth/callback`
 
-| Command | |
-| --- | --- |
-| `npm run build` | Type-check and build |
-| `npm run lint` | ESLint |
-| `npm run typecheck` | App, API and tests |
-| `npm test` | 285 unit and component tests |
-| `npm run test:e2e` | Playwright browser matrix |
+### Useful Commands
 
-## Tech
+- `npm run build` - Type-check and build
+- `npm run lint` - ESLint
+- `npm run typecheck` - App, API and tests
+- `npm test` - Run 313 unit and component tests
+- `npm run test:e2e` - Playwright browser matrix
 
-React 19 · TypeScript · Tailwind v4 · Vite · Vercel Functions · Gemini with an
-OpenRouter fallback. No state library, no UI framework — deliberately.
+---
 
-## Docs
+## 🔗 Links
 
-| | |
-| --- | --- |
-| [`memorystate.md`](./memorystate.md) | Project state, decisions, known gaps |
-| [`docs/GEMINI-SETUP.md`](./docs/GEMINI-SETUP.md) | Getting a free API key, from a phone |
-| [`docs/SECURITY.md`](./docs/SECURITY.md) | Security review and trade-offs |
-| [`docs/TESTING.md`](./docs/TESTING.md) | Test strategy and browser matrix |
-| [`docs/AI-PROVIDERS.md`](./docs/AI-PROVIDERS.md) | Free provider comparison |
-| [`docs/ROADMAP.md`](./docs/ROADMAP.md) | What's next |
-| [`CLAUDE.md`](./CLAUDE.md) | Guidance for AI coding agents |
+- **Live App:** [https://git-tidy.vercel.app](https://git-tidy.vercel.app)
+- **Docs:** Check out the [`docs/`](./docs/) folder for API setups, security reviews, and testing strategies.
+
+---
+
+## 🔮 Future Improvements
+
+- Expand AI provider integrations
+- More localization options and custom tones
+- Enhanced PR automation workflows

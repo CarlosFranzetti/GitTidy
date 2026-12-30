@@ -44,7 +44,7 @@ function dosStamp(date: Date): { time: number; day: number } {
   }
 }
 
-export function createZip(entries: ZipEntry[], now = new Date()): Uint8Array {
+export function createZip(entries: ZipEntry[], now = new Date()): Uint8Array<ArrayBuffer> {
   const encoder = new TextEncoder()
   const { time, day } = dosStamp(now)
   const seen = new Set<string>()

@@ -1,5 +1,12 @@
 {
   "files": [],
+  /* Read only by Vercel's function builder, which compiles api/ on deploy and
+     looks here rather than in tsconfig.api.json. TypeScript 6 loads no @types
+     packages by default, so without this the builder cannot see Node's types.
+     The referenced projects below do not inherit it. */
+  "compilerOptions": {
+    "types": ["node"]
+  },
   "references": [
     {
       "path": "./tsconfig.app.json"

@@ -19,9 +19,16 @@ const LABELS: Array<[keyof ScoreChecklist, string]> = [
 export function Checklist({
   checklist,
   score,
+  scoreAfter,
+  problemCount,
+  onOpenAnalysis,
 }: {
   checklist: ScoreChecklist
   score: number
+  /** The score if every current draft were applied; shown once there are drafts. */
+  scoreAfter?: number
+  problemCount?: number
+  onOpenAnalysis?: () => void
 }) {
   const missing = LABELS.filter(([key]) => !checklist[key])
   const done = LABELS.length - missing.length
@@ -32,10 +39,22 @@ export function Checklist({
         <h3 className="text-sm font-semibold">Repo health</h3>
         <span className="text-xs tabular-nums">
           <Muted>
-            {done}/{LABELS.length} · {score}/100
+            {done}/{LABELS.length} · {score}
+            {scoreAfter !== undefined && scoreAfter !== score ? (
+              <>
+                {' → '}
+                <b className={scoreAfter > score ? 'text-teal-700 dark:text-teal-300' : 'text-rose-700 dark:text-rose-300'}>
+                  {scoreAfter}
+                </b>
+              </>
+            ) : null}
+            /100
           </Muted>
         </span>
       </div>
+      {scoreAfter !== undefined && scoreAfter !== score ? (
+        <p className="sr-only">{`With the current drafts the score would be ${scoreAfter} out of 100.`}</p>
+      ) : null}
 
       <div
         className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-white/10"
@@ -70,6 +89,19 @@ export function Checklist({
           ))}
         </ul>
       )}
+
+      {onOpenAnalysis ? (
+        // Negative margin keeps the 44px tap target without making the card taller,
+        // which the one-phone-screen review layout depends on.
+        <button
+          type="button"
+          onClick={onOpenAnalysis}
+          className="-mb-3 mt-0 flex min-h-11 w-full items-center justify-between gap-2 text-left text-xs font-semibold text-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 dark:text-violet-300"
+        >
+          <span>Full analysis{problemCount ? ` · ${problemCount} to look at` : ''}</span>
+          <span aria-hidden="true">→</span>
+        </button>
+      ) : null}
 
       {/* The full state stays available to assistive technology. */}
       <ul className="sr-only">

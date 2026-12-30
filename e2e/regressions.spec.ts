@@ -39,7 +39,7 @@ test('a draft for one repo never lands on another', async ({ page }) => {
   await page.goto('/')
   await openRepo(page, 'gittidy')
   await page.getByRole('button', { name: 'Generate README' }).click()
-  await page.getByRole('button', { name: /pick/i }).click()
+  await page.getByRole('button', { name: /^\d?\s*repos$/i }).click()
   await openRepo(page, 'private-thing')
   await expect(page.getByRole('button', { name: 'Generate README' })).toBeEnabled()
 
@@ -71,6 +71,7 @@ test('retrying after a half-failed write does not write the README twice', async
   await openRepo(page, 'gittidy')
   await generate(page)
   await page.getByRole('button', { name: /choose changes/i }).click()
+  await page.getByRole('radio', { name: /straight to the default branch/i }).check()
   await page.getByRole('button', { name: /review & apply/i }).click()
 
   const dialog = page.getByRole('dialog')
@@ -80,6 +81,39 @@ test('retrying after a half-failed write does not write the README twice', async
   await dialog.getByRole('button', { name: /^apply/i }).click()
   await expect(dialog).toBeHidden()
   expect(readmeWrites).toBe(1)
+  expect(patches).toBe(2)
+})
+
+test('retrying after a half-failed pull request write does not open a second pull request', async ({ page }) => {
+  let pulls = 0
+  let patches = 0
+  await page.route('https://api.github.com/repos/**', async (route) => {
+    const request = route.request()
+    if (request.method() === 'POST' && request.url().endsWith('/pulls')) {
+      pulls += 1
+      return route.fulfill({ json: { html_url: 'https://github.com/octocat/gittidy/pull/9', number: 9 } })
+    }
+    if (request.method() === 'PATCH') {
+      patches += 1
+      return route.fulfill({ status: patches === 1 ? 500 : 200, json: {} })
+    }
+    return route.fallback()
+  })
+
+  await page.goto('/')
+  await openRepo(page, 'gittidy')
+  await generate(page)
+  await page.getByRole('button', { name: /choose changes/i }).click()
+  await page.getByRole('button', { name: /review & apply/i }).click()
+
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText(/nothing reaches the default branch until you merge it/i)).toBeVisible()
+  await dialog.getByRole('button', { name: /^apply/i }).click()
+  await expect(page.getByText(/pull request is open .*pull\/9.*, but the rest failed/i)).toBeVisible()
+
+  await dialog.getByRole('button', { name: /^apply/i }).click()
+  await expect(dialog).toBeHidden()
+  expect(pulls).toBe(1)
   expect(patches).toBe(2)
 })
 
@@ -155,4 +189,75 @@ test('a README too long to send whole is refused, not cut', async ({ page }) => 
 
   await expect(page.getByText(/too long to rewrite/i)).toBeVisible()
   expect(requests).toBe(0)
+})
+
+test('an image added on Promote rides in the same pull request and the TidyPack', async ({ page }) => {
+  const blobs: string[] = []
+  let treePaths: string[] = []
+  await page.route('https://api.github.com/repos/**', async (route) => {
+    const request = route.request()
+    if (request.method() === 'POST' && request.url().endsWith('/git/blobs')) {
+      blobs.push(String((request.postDataJSON() as { content: string }).content).slice(0, 12))
+    }
+    if (request.method() === 'POST' && request.url().endsWith('/git/trees')) {
+      treePaths = (request.postDataJSON() as { tree: Array<{ path: string }> }).tree.map((entry) => entry.path)
+    }
+    return route.fallback()
+  })
+
+  await page.goto('/')
+  await openRepo(page, 'gittidy')
+  await generate(page)
+  await page.getByRole('button', { name: /promote/i }).click()
+  await page.getByRole('tab', { name: 'Images' }).click()
+  await page.getByRole('button', { name: 'Add to pull request' }).first().click()
+  await expect(page.getByRole('button', { name: 'Update in pull request' }).first()).toBeVisible()
+
+  await page.getByRole('button', { name: /apply/i }).first().click()
+  await expect(page.getByText('Adds docs/brand/logo.png, from the Promote step')).toBeVisible()
+
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download TidyPack' }).click()
+  expect((await download).suggestedFilename()).toBe('gittidy-TidyPack.zip')
+
+  await page.getByRole('button', { name: /review & apply/i }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('docs/brand/logo.png → added, in a pull request')).toBeVisible()
+  await dialog.getByRole('button', { name: /^apply/i }).click()
+  await expect(dialog).toBeHidden()
+
+  expect(treePaths.sort()).toEqual(['README.md', 'docs/brand/logo.png'])
+  // A PNG's base64 always starts with iVBORw0KGgo.
+  expect(blobs.some((blob) => blob.startsWith('iVBORw0KGgo'))).toBe(true)
+})
+
+test('the analysis lists what the repo holds and sends the owner answers with the next draft', async ({ page }) => {
+  let extraNotes = ''
+  await page.route('**/api/generate', async (route) => {
+    extraNotes = (route.request().postDataJSON() as { context?: { extraNotes?: string } }).context?.extraNotes ?? ''
+    return route.fallback()
+  })
+
+  await page.goto('/')
+  await openRepo(page, 'gittidy')
+  await page.getByRole('button', { name: /full analysis/i }).click()
+
+  const dialog = page.getByRole('dialog', { name: /analysis: gittidy/i })
+  await expect(dialog.getByText(/committed environment file: \.env/i)).toBeVisible()
+  await expect(dialog.getByText('1 test file', { exact: true }).first()).toBeVisible()
+  await dialog.getByLabel('What part are you proudest of?').fill('The one-pull-request writer')
+  await dialog.getByRole('button', { name: 'Done' }).click()
+  await expect(dialog).toBeHidden()
+
+  await generate(page)
+  expect(extraNotes).toContain('Owner, asked "What part are you proudest of?": The one-pull-request writer')
+  expect(extraNotes).toContain('1 test files')
+  // The drafts raise the score, shown as before → after in the health panel.
+  await expect(page.getByText(/with the current drafts the score would be \d+ out of 100/i)).toBeAttached()
+
+  // Answers survive a reload, on this device.
+  await page.reload()
+  await openRepo(page, 'gittidy')
+  await page.getByRole('button', { name: /full analysis/i }).click()
+  await expect(page.getByLabel('What part are you proudest of?')).toHaveValue('The one-pull-request writer')
 })
