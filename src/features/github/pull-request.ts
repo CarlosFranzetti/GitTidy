@@ -4,6 +4,7 @@ const GITHUB_API_BASE = 'https://api.github.com'
 
 export type PullRequestFile = {
   path: string
+  createOnly?: boolean
   /** Text is sent as UTF-8; bytes are for images and other binary assets. */
   content: string | Uint8Array
 }
@@ -104,6 +105,17 @@ export async function openTidyPullRequest(input: OpenPullRequestInput): Promise<
   const parentSha = ref.object.sha
   const parent = await call<{ tree: { sha: string } }>(`${base}/git/commits/${parentSha}`)
 
+  if (files.some((file) => file.createOnly)) {
+    const snapshot = await call<{ tree: { path: string }[]; truncated: boolean }>(
+      `${base}/git/trees/${parent.tree.sha}?recursive=1`,
+    )
+    const existing = new Set(snapshot.tree.map((entry) => entry.path.toLowerCase()))
+    if (snapshot.truncated || files.some((file) => file.createOnly && existing.has(file.path.toLowerCase())))
+      throw new GitHubClientError(
+        'Cannot confirm that all new document paths are free. Refresh and review the repository.',
+        409,
+      )
+  }
   const tree = []
   for (const file of files) {
     const blob = await call<{ sha: string }>(`${base}/git/blobs`, {

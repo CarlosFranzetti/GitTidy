@@ -14,6 +14,8 @@ GitTidy scores how well your GitHub repositories present themselves, drafts a be
 
 ## ✨ Features
 
+See [the health dashboard, creative tools and optional server setup](docs/HEALTH-STUDIO.md) for scanning, local import, printing, artwork and personal model settings.
+
 - 📊 **Repo Health Score:** Live checklist showing your score before and after your drafts.
 - 🤖 **AI-Powered Drafts:** Generates READMEs, descriptions, topics, and homepages using Gemini with an OpenRouter fallback.
 - 📝 **Full-Screen README Editor:** Markdown preview with plain English refinement and support for 12 languages and 4 tones.

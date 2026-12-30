@@ -1,5 +1,5 @@
 import { readEnvValue } from './env.js'
-import { HttpError, previewText } from './http.js'
+import { HttpError } from './http.js'
 
 export type GenerationMode = 'full' | 'metadata'
 
@@ -49,10 +49,7 @@ function splitList(value: string | undefined): string[] {
     .filter(Boolean)
 }
 
-async function withTimeout<T>(
-  label: string,
-  run: (signal: AbortSignal) => Promise<T>,
-): Promise<T> {
+async function withTimeout<T>(label: string, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
 
@@ -108,7 +105,7 @@ function geminiProvider(apiKey: string): Provider {
 
         if (!response.ok) {
           throw new HttpError(
-            `Gemini rejected ${model} (${response.status}): ${previewText(raw)}`,
+            `Gemini rejected ${model} (${response.status}). Check provider configuration and quota.`,
             response.status,
           )
         }
@@ -126,9 +123,7 @@ function geminiProvider(apiKey: string): Provider {
         }
 
         const candidate = payload.candidates?.[0]
-        const content = candidate?.content?.parts
-          ?.map((part) => part.text ?? '')
-          .join('')
+        const content = candidate?.content?.parts?.map((part) => part.text ?? '').join('')
 
         if (!content?.trim()) {
           // A safety block or token ceiling shows up here as an empty candidate.
@@ -165,36 +160,32 @@ function openRouterProvider(apiKey: string): Provider {
     models: [...new Set([...configured, ...fallbacks, OPENROUTER_FREE_ROUTER])],
     async call(model, { systemPrompt, userPrompt }) {
       return withTimeout(`OpenRouter (${model})`, async (signal) => {
-        const response = await fetch(
-          'https://openrouter.ai/api/v1/chat/completions',
-          {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${apiKey}`,
-              'Content-Type': 'application/json',
-              'HTTP-Referer':
-                readEnvValue('PUBLIC_APP_URL') ?? 'https://git-tidy.vercel.app',
-              'X-Title': 'GitTidy',
-            },
-            body: JSON.stringify({
-              model,
-              temperature: 0.2,
-              // Honoured by models that support it, ignored by those that do not.
-              response_format: { type: 'json_object' },
-              messages: [
-                { role: 'system', content: systemPrompt },
-                { role: 'user', content: userPrompt },
-              ],
-            }),
-            signal,
+        const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+            'HTTP-Referer': readEnvValue('PUBLIC_APP_URL') ?? 'https://git-tidy.vercel.app',
+            'X-Title': 'GitTidy',
           },
-        )
+          body: JSON.stringify({
+            model,
+            temperature: 0.2,
+            // Honoured by models that support it, ignored by those that do not.
+            response_format: { type: 'json_object' },
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPrompt },
+            ],
+          }),
+          signal,
+        })
 
         const raw = await response.text()
 
         if (!response.ok) {
           throw new HttpError(
-            `OpenRouter rejected ${model} (${response.status}): ${previewText(raw)}`,
+            `OpenRouter rejected ${model} (${response.status}). Check provider configuration and quota.`,
             response.status,
           )
         }
@@ -239,11 +230,29 @@ export function resolveProviders(): Provider[] {
   if (openRouterKey) providers.push(openRouterProvider(openRouterKey))
 
   if (providers.length === 0) {
-    throw new HttpError(
-      'No AI provider is configured. Set GEMINI_API_KEY or OPENROUTER_API_KEY.',
-      500,
-    )
+    throw new HttpError('No AI provider is configured. Set GEMINI_API_KEY or OPENROUTER_API_KEY.', 500)
   }
 
   return providers
+}
+
+/** Explicit profiles never fall through to another account or provider. */
+export function profileProviders(profile: unknown, id: number): Provider[] {
+  if (profile === 'personal') {
+    const key = readEnvValue('GITTIDY_GEMINI_' + id)
+    if (!key)
+      throw new HttpError(
+        'No personal Gemini key configured for this GitHub account on this deployment.',
+        403,
+      )
+    const model = readEnvValue('GITTIDY_MODEL_' + id)
+    const provider = geminiProvider(key)
+    if (model) provider.models = [model]
+    return [provider]
+  }
+  const providers = resolveProviders()
+  if (!profile || profile === 'auto') return providers
+  const selected = providers.filter((p) => p.id === profile)
+  if (!selected.length) throw new HttpError('Selected provider is unavailable on this server.', 503)
+  return selected
 }

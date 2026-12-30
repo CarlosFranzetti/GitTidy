@@ -18,7 +18,7 @@ const VIEWER_CACHE_TTL_MS = 5 * 60_000
 type Bucket = { count: number; resetAt: number }
 
 const buckets = new Map<string, Bucket>()
-const viewerCache = new Map<string, { login: string; expiresAt: number }>()
+const viewerCache = new Map<string, { login: string; id?: number; expiresAt: number }>()
 
 function sweep(now: number) {
   for (const [key, bucket] of buckets) {
@@ -42,10 +42,7 @@ export function assertWithinRateLimit(identity: string) {
 
   if (bucket.count >= RATE_LIMIT_MAX_REQUESTS) {
     const seconds = Math.ceil((bucket.resetAt - now) / 1000)
-    throw new HttpError(
-      `Too many generations in a row. Try again in ${seconds}s.`,
-      429,
-    )
+    throw new HttpError(`Too many generations in a row. Try again in ${seconds}s.`, 429)
   }
 
   bucket.count += 1
@@ -59,8 +56,7 @@ export function assertBodyWithinLimit(request: VercelRequest) {
   }
 
   if (request.body !== undefined) {
-    const serialized =
-      typeof request.body === 'string' ? request.body : JSON.stringify(request.body)
+    const serialized = typeof request.body === 'string' ? request.body : JSON.stringify(request.body)
 
     if (serialized && Buffer.byteLength(serialized, 'utf8') > MAX_BODY_BYTES) {
       throw new HttpError('Request body is too large.', 413)
@@ -117,7 +113,7 @@ export async function resolveGitHubIdentity(token: string): Promise<string> {
     throw new HttpError('Your GitHub session expired. Sign in again.', 401)
   }
 
-  viewerCache.set(token, { login, expiresAt: now + VIEWER_CACHE_TTL_MS })
+  viewerCache.set(token, { login, id: payload.id, expiresAt: now + VIEWER_CACHE_TTL_MS })
   return login
 }
 
@@ -150,4 +146,11 @@ export const limits = {
   RATE_LIMIT_WINDOW_MS,
   RATE_LIMIT_MAX_REQUESTS,
   MAX_BODY_BYTES,
+}
+
+export async function accountId(token: string) {
+  await resolveGitHubIdentity(token)
+  const id = viewerCache.get(token)?.id
+  if (!id || !Number.isSafeInteger(id)) throw new HttpError('Cannot verify account ID.', 403)
+  return id
 }

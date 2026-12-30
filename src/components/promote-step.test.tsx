@@ -67,7 +67,9 @@ describe('PromoteStep', () => {
     setup()
 
     expect(await screen.findByText(/sets no preview image/i)).toBeInTheDocument()
-    expect(screen.getByText(/og:image" content="https:\/\/git-tidy\.example\/og-image\.png"/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/og:image" content="https:\/\/git-tidy\.example\/og-image\.png"/),
+    ).toBeInTheDocument()
   })
 
   it('shows the site image when the page sets one', async () => {
@@ -115,9 +117,9 @@ describe('PromoteStep', () => {
     const { onStyleChange } = setup()
 
     await user.click(screen.getByText('Style for this repo'))
-    await user.click(screen.getByRole('button', { name: 'Pixel' }))
+    await user.click(screen.getByText('Peak'))
 
-    expect(onStyleChange).toHaveBeenCalledWith(expect.objectContaining({ template: 'pixel' }))
+    expect(onStyleChange).toHaveBeenCalledWith(expect.objectContaining({ template: 'peak' }))
   })
 
   it('drafts a Reddit post for the chosen subreddit', async () => {
@@ -130,9 +132,7 @@ describe('PromoteStep', () => {
     )
 
     await user.click(screen.getByRole('button', { name: /r\/webdev/ }))
-    expect((screen.getByLabelText('Post title') as HTMLInputElement).value).toMatch(
-      /^\[Showoff Saturday\] /,
-    )
+    expect((screen.getByLabelText('Post title') as HTMLInputElement).value).toMatch(/^\[Showoff Saturday\] /)
     expect(screen.getByRole('link', { name: 'Open r/webdev' })).toHaveAttribute(
       'href',
       'https://www.reddit.com/r/webdev/submit',

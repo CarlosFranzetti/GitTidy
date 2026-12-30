@@ -150,8 +150,7 @@ function Pane({
   return (
     <section aria-label={label} className="relative">
       <div
-        className="overflow-hidden rounded-2xl border border-slate-200 bg-white text-sm leading-6 text-slate-700 dark:border-white/10 dark:bg-[#0c121c] dark:text-slate-300"
-        style={{ height: 'clamp(160px, 26dvh, 320px)' }}
+        className="h-[clamp(144px,20dvh,220px)] sm:h-[clamp(160px,26dvh,320px)] overflow-hidden rounded-2xl border border-slate-200 bg-white text-sm leading-6 text-slate-700 dark:border-white/10 dark:bg-[#0c121c] dark:text-slate-300"
       >
         <div className="h-full overflow-hidden p-4">
           {isLoading ? (

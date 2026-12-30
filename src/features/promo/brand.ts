@@ -1,13 +1,5 @@
-/**
- * Deterministic brand assets rendered as SVG.
- *
- * No image model is involved: the logo, social card, README banner and story
- * are drawn from the repo's name, description and a small style object, so the
- * same inputs always give the same picture and nothing costs a request.
- */
-
-export type BrandTemplate = 'monogram' | 'record' | 'pixel'
-export type AssetKind = 'logo' | 'social' | 'banner' | 'story'
+export type BrandTemplate = 'bloom' | 'wave' | 'peak' | 'ribbon' | 'sunrise' | 'type'
+export type AssetKind = 'favicon' | 'avatar' | 'logo' | 'social' | 'banner' | 'story'
 
 export type BrandStyle = {
   template: BrandTemplate
@@ -29,6 +21,8 @@ export type BrandRepo = {
 }
 
 export const ASSET_SIZES: Record<AssetKind, { width: number; height: number }> = {
+  avatar: { width: 512, height: 512 },
+  favicon: { width: 64, height: 64 },
   logo: { width: 512, height: 512 },
   social: { width: 1280, height: 640 },
   banner: { width: 1600, height: 400 },
@@ -36,10 +30,10 @@ export const ASSET_SIZES: Record<AssetKind, { width: number; height: number }> =
 }
 
 export const ACCENTS = ['#7c3aed', '#2b3fd6', '#e2441c', '#0f9d76', '#d6248e', '#f2a900', '#16181d']
-export const TEMPLATES: BrandTemplate[] = ['monogram', 'record', 'pixel']
+export const TEMPLATES: BrandTemplate[] = ['bloom', 'wave', 'peak', 'ribbon', 'sunrise', 'type']
 
 const FONT = "system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
-const MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace'
 const HEX = /^#[0-9a-f]{6}$/i
 
 export function monogram(name: string): string {
@@ -69,11 +63,7 @@ const MUSIC = /\b(dj|vinyl|music|audio|synth|drum|techno|rekordbox|discogs|juce|
 
 export function defaultBrandStyle(repo: BrandRepo): BrandStyle {
   const haystack = `${repo.name} ${repo.description} ${repo.topics.join(' ')}`
-  const template: BrandTemplate = GAME.test(haystack)
-    ? 'pixel'
-    : MUSIC.test(haystack)
-      ? 'record'
-      : 'monogram'
+  const template: BrandTemplate = GAME.test(haystack) ? 'peak' : MUSIC.test(haystack) ? 'wave' : 'bloom'
 
   return {
     template,
@@ -179,60 +169,37 @@ function fitSize(text: string, maxWidth: number, size: number, ratio = 0.58): nu
   return needed <= maxWidth ? size : Math.max(18, Math.floor(maxWidth / (text.length * ratio)))
 }
 
-function mark(repo: BrandRepo, style: BrandStyle, x: number, y: number, size: number): string {
+function symbol(style: BrandStyle, x: number, y: number, size: number, image?: string): string {
   const accent = style.accent
   const ink = contrastOn(accent)
   const radius = size * 0.22
   const glyph = escapeXml(style.glyph)
   const clip = `clip-${Math.round(x)}-${Math.round(y)}-${Math.round(size)}`
-  let inner: string
-
-  if (style.template === 'record') {
-    const centre = size / 2
-    const rings = Array.from({ length: 7 }, (_, ring) => {
-      const opacity = ring % 2 ? 0.1 : 0.22
-      return `<circle cx="${centre}" cy="${centre}" r="${size * (0.46 - ring * 0.035)}" fill="none" stroke="#fff" stroke-opacity="${opacity}" stroke-width="${size * 0.008}"/>`
-    }).join('')
-    inner =
-      `<rect width="${size}" height="${size}" fill="#16181d"/>${rings}` +
-      `<circle cx="${centre}" cy="${centre}" r="${size * 0.21}" fill="${accent}"/>` +
-      `<text x="${centre}" y="${centre}" font-family="${FONT}" font-weight="800" font-size="${fitSize(style.glyph, size * 0.3, size * 0.2, 0.7)}" fill="${ink}" text-anchor="middle" dominant-baseline="central">${glyph}</text>`
-  } else if (style.template === 'pixel') {
-    const cells = 7
-    const pad = size * 0.16
-    const cell = (size - pad * 2) / cells
-    const seed = hash(repo.name)
-    let squares = ''
-    for (let row = 0; row < cells; row += 1) {
-      for (let column = 0; column < Math.ceil(cells / 2); column += 1) {
-        if (((hash(`${repo.name}:${column}:${row}`) ^ seed) & 3) >= 2) continue
-        const top = pad + row * cell
-        squares += `<rect x="${pad + column * cell}" y="${top}" width="${cell + 0.5}" height="${cell + 0.5}"/>`
-        squares += `<rect x="${pad + (cells - 1 - column) * cell}" y="${top}" width="${cell + 0.5}" height="${cell + 0.5}"/>`
-      }
-    }
-    inner = `<rect width="${size}" height="${size}" fill="${accent}"/><g fill="${ink}">${squares}</g>`
-  } else {
-    inner =
-      `<rect width="${size}" height="${size}" fill="${accent}"/>` +
-      `<circle cx="${size * 0.92}" cy="${size * 0.08}" r="${size * 0.42}" fill="#fff" fill-opacity="0.14"/>` +
-      `<text x="${size / 2}" y="${size * 0.52}" font-family="${FONT}" font-weight="800" font-size="${fitSize(style.glyph, size * 0.72, size * 0.56, 0.7)}" fill="${ink}" text-anchor="middle" dominant-baseline="central">${glyph}</text>`
+  const motifs = {
+    bloom: Array.from(
+      { length: 8 },
+      (_, i) =>
+        `<ellipse cx="50" cy="31" rx="10" ry="18" opacity=".86" transform="rotate(${45 * i} 50 50)"/>`,
+    ).join(''),
+    wave: [19, 37, 67, 45, 23, 52, 28]
+      .map((h, i) => `<rect x="${13 + i * 11}" y="${50 - h / 2}" width="8" height="${h}" rx="4"/>`)
+      .join(''),
+    peak: '<path d="M10 73 41 19 52 39 32 73Z M40 73 65 31 90 73Z"/>',
+    ribbon: '<path d="M13 65 35 25H57L35 65Z M44 75 66 35H88L66 75Z"/>',
+    sunrise: '<path d="M15 54a35 35 0 0 1 70 0ZM16 59h68l-4 7H20ZM24 71h52l-10 7H34Z"/>',
+    type: `<text x="50" y="52" font-family="${FONT}" font-size="${fitSize(style.glyph, 72, 54, 0.71)}" font-weight="800" text-anchor="middle" dominant-baseline="central">${glyph}</text>`,
   }
-
+  const inner =
+    image && /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(image)
+      ? `<image href="${image}" width="${size}" height="${size}" preserveAspectRatio="xMidYMid slice"/>`
+      : `<rect width="${size}" height="${size}" fill="${accent}"/><g transform="scale(${size / 100})" fill="${ink}">${motifs[style.template]}</g>`
   return (
     `<g transform="translate(${x} ${y})"><clipPath id="${clip}"><rect width="${size}" height="${size}" rx="${radius}"/></clipPath>` +
     `<g clip-path="url(#${clip})">${inner}</g></g>`
   )
 }
 
-function lines(
-  text: string[],
-  x: number,
-  y: number,
-  size: number,
-  fill: string,
-  lineHeight = 1.38,
-): string {
+function lines(text: string[], x: number, y: number, size: number, fill: string, lineHeight = 1.38): string {
   return text
     .map(
       (line, index) =>
@@ -247,11 +214,18 @@ function displayUrl(repo: BrandRepo, preferSite: boolean): string {
 }
 
 /** Renders one asset as a standalone SVG document. */
-export function buildAssetSvg(kind: AssetKind, repo: BrandRepo, style: BrandStyle): string {
+export function buildAssetSvg(
+  kind: AssetKind,
+  repo: BrandRepo,
+  style: BrandStyle,
+  image?: string,
+  animate = false,
+): string {
+  const mark = (x: number, y: number, size: number) => symbol(style, x, y, size, image)
   const { width, height } = ASSET_SIZES[kind]
   const open = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`
 
-  if (kind === 'logo') return `${open}${mark(repo, style, 0, 0, width)}</svg>`
+  if (kind === 'logo' || kind === 'avatar' || kind === 'favicon') return `${open}${mark(0, 0, width)}</svg>`
 
   const background = style.isDark ? '#111318' : '#f6f6f2'
   const ink = style.isDark ? '#f2f3f5' : '#16181d'
@@ -261,13 +235,43 @@ export function buildAssetSvg(kind: AssetKind, repo: BrandRepo, style: BrandStyl
   const rawTitle = style.title || repo.name
   let body = `<rect width="${width}" height="${height}" fill="${background}"/>`
 
+  const story = kind === 'story'
+  const palette = {
+    bloom: ['#ff73b3', '#7e55ff'],
+    peak: ['#26e5ce', '#163aff'],
+    wave: ['#06e3cc', '#b229fa'],
+    ribbon: ['#b1ff39', '#09967f'],
+    sunrise: ['#ffca1c', '#fa2870'],
+    type: ['#fc8068', '#394aff'],
+  }[style.template]
+  const motion =
+    animate && story
+      ? '<animateTransform attributeName="transform" type="translate" values="0 0;-180 -120;0 0" dur="6s" repeatCount="indefinite"/>'
+      : ''
+  const cx = story ? 850 : width
+  const cy = story ? 1280 : 90
+  body += `<defs>
+    <linearGradient id="wash" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="${accent}"/><stop offset=".55" stop-color="${palette[0]}"/><stop offset="1" stop-color="${palette[1]}"/>
+    </linearGradient>
+    <radialGradient id="orb" cx=".3" cy=".2" r=".82"><stop stop-color="${palette[0]}"/><stop offset=".72" stop-color="${palette[1]}"/><stop offset="1" stop-color="${accent}"/></radialGradient>
+    </defs>
+    <rect width="${width}" height="${height}" fill="url(#wash)" opacity="${story ? 0.86 : 0.34}"/>
+    <g opacity=".93">${motion}
+      <circle cx="${cx}" cy="${cy}" r="${story ? 680 : 325}" fill="url(#orb)"/>
+      <circle cx="${cx - 125}" cy="${cy - 190}" r="${story ? 520 : 200}" fill="none" stroke="white" stroke-opacity=".44" stroke-width="3"/>
+    </g>
+    <rect width="${width}" height="${height}" fill="${background}" opacity="${story ? 0.22 : 0.55}"/>`
+  if (story)
+    body += `<rect x="42" y="228" width="996" height="740" rx="56" fill="${background}" opacity=".88"/>`
+
   if (kind === 'social') {
     const pad = 72
     const size = fitSize(rawTitle, width - pad * 2, 96)
     const titleY = pad + 96 + size + 24
     body +=
       `<rect width="14" height="${height}" fill="${accent}"/>` +
-      mark(repo, style, pad, pad, 96) +
+      mark(pad, pad, 96) +
       `<text x="${pad}" y="${titleY}" font-family="${FONT}" font-weight="800" font-size="${size}" fill="${ink}">${title}</text>` +
       lines(wrapText(style.tagline, 62, 4), pad, titleY + 56, 32, muted) +
       `<text x="${pad}" y="${height - pad + 6}" font-family="${MONO}" font-size="24" fill="${ink}">${escapeXml(displayUrl(repo, false))}</text>` +
@@ -282,7 +286,7 @@ export function buildAssetSvg(kind: AssetKind, repo: BrandRepo, style: BrandStyl
     const baseline = height / 2 + size * 0.1
     body +=
       `<rect y="${height - 12}" width="${width}" height="12" fill="${accent}"/>` +
-      mark(repo, style, pad, pad - 6, markSize) +
+      mark(pad, pad - 6, markSize) +
       `<text x="${textX}" y="${baseline}" font-family="${FONT}" font-weight="800" font-size="${size}" fill="${ink}">${title}</text>` +
       lines(wrapText(style.tagline, 72, 2), textX, baseline + 50, 30, muted)
   } else {
@@ -292,7 +296,7 @@ export function buildAssetSvg(kind: AssetKind, repo: BrandRepo, style: BrandStyl
     const titleY = 280 + 150 + size + 40
     const taglines = wrapText(style.tagline, 36, 4)
     const taglineBottom = titleY + 78 + taglines.length * 62
-    const gapTop = taglineBottom + 20
+    const gapTop = Math.max(980, taglineBottom + 20)
     const gapBottom = height - 470
     const markSize = Math.min(width - 360, gapBottom - gapTop - 80)
     const url = displayUrl(repo, true)
@@ -300,11 +304,11 @@ export function buildAssetSvg(kind: AssetKind, repo: BrandRepo, style: BrandStyl
     const pillWidth = Math.min(width - pad * 2, url.length * urlSize * 0.62 + 88)
     body +=
       `<rect width="${width}" height="22" fill="${accent}"/>` +
-      mark(repo, style, pad, 280, 150) +
+      mark(pad, 280, 150) +
       `<text x="${pad}" y="${titleY}" font-family="${FONT}" font-weight="800" font-size="${size}" fill="${ink}">${title}</text>` +
       lines(taglines, pad, titleY + 78, 46, muted, 1.35) +
       (markSize > 260
-        ? `<g opacity="0.9">${mark(repo, style, (width - markSize) / 2, gapTop + (gapBottom - gapTop - markSize) / 2, markSize)}</g>`
+        ? `<g opacity="0.9">${mark((width - markSize) / 2, gapTop + (gapBottom - gapTop - markSize) / 2, markSize)}</g>`
         : '') +
       `<rect x="${pad}" y="${height - 430}" width="${pillWidth}" height="92" rx="46" fill="${accent}"/>` +
       `<text x="${pad + 44}" y="${height - 384}" font-family="${MONO}" font-size="${urlSize}" fill="${contrastOn(accent)}" dominant-baseline="central">${escapeXml(url)}</text>`
@@ -314,9 +318,15 @@ export function buildAssetSvg(kind: AssetKind, repo: BrandRepo, style: BrandStyl
 }
 
 export function assetFileName(kind: AssetKind, repo: BrandRepo): string {
-  const slug = repo.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'repo'
+  const slug =
+    repo.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'repo'
   const suffix: Record<AssetKind, string> = {
     logo: 'logo',
+    favicon: 'favicon',
+    avatar: 'vercel-avatar',
     social: 'social-preview',
     banner: 'readme-banner',
     story: 'instagram-story',

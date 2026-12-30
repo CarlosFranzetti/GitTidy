@@ -1,7 +1,5 @@
-import type {
-  GenerateSuggestionsRequest,
-  GenerateSuggestionsResponse,
-} from './types'
+import { readStored } from '../../lib/storage'
+import type { GenerateSuggestionsRequest, GenerateSuggestionsResponse } from './types'
 
 export class AiClientError extends Error {
   /** Raw model output, present only when the response could not be parsed. */
@@ -20,7 +18,11 @@ export async function generateSuggestions(
   input: GenerateSuggestionsRequest,
   options: { signal?: AbortSignal; token?: string } = {},
 ) {
-  return postJson<GenerateSuggestionsResponse>('/api/generate', input, options)
+  return postJson<GenerateSuggestionsResponse>(
+    '/api/generate',
+    { ...input, profile: readStored('gittidy.provider') || 'auto' },
+    options,
+  )
 }
 
 async function postJson<T extends object>(
@@ -55,11 +57,7 @@ async function postJson<T extends object>(
 
   if (!response.ok) {
     const record = (payload ?? {}) as { error?: string; rawContent?: string }
-    throw new AiClientError(
-      record.error || 'Generation failed.',
-      response.status,
-      record.rawContent,
-    )
+    throw new AiClientError(record.error || 'Generation failed.', response.status, record.rawContent)
   }
 
   return payload as T
