@@ -2,8 +2,10 @@
 
 Guidance for Claude Code (claude.ai/code) when working in this repository.
 
-> Broader project state, the full list of bugs fixed, and known gaps live in
-> [`memorystate.md`](./memorystate.md). Read that first for context.
+> What the app does today, the owner's decisions, open questions and the next
+> planned work live in [`memorystate.md`](./memorystate.md). Read that first.
+> The owner's wish list is [`docs/VISION.md`](docs/VISION.md); the order of work
+> is [`docs/ROADMAP.md`](docs/ROADMAP.md). Old plans are in `docs/history/`.
 
 ## Project overview
 
@@ -46,7 +48,7 @@ npm run dev:full   # vercel dev, port 3000 (API works)
 npm run build      # tsc -b && vite build
 npm run lint
 npm run typecheck  # app + api + test sources
-npm test           # Vitest, 313 tests
+npm test           # Vitest, 338 tests
 npm run test:e2e   # Playwright browser matrix
 npm run test:all
 ```
@@ -64,10 +66,13 @@ src/
     ai/                /api/generate client and types
     repos/             scoring.ts (single source of truth), prompt.ts, dashboard.ts, analysis.ts
     promo/             brand.ts (SVG assets), subreddits.ts, preview client
+    docs/              drafts.ts (doc templates), organizer.ts (moves, link repair)
   lib/                 storage, clipboard, theme, fonts, steps, languages
   types/repo.ts        RepoRecord and friends
 api/
-  generate.ts          The only AI endpoint
+  generate.ts          The text AI endpoint
+  art.ts               Paid AI illustrations (OpenAI images), allowlisted logins only
+  scores.ts            Opt-in score sync to Neon (DATABASE_URL)
   preview.ts           Reads a live site's link preview (og:image, title, icon)
   github/oauth/        start.ts, callback.ts
   _lib/                env, http, guard, oauth, providers, link-preview — shared, not routed

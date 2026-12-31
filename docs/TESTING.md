@@ -1,7 +1,7 @@
 # Testing
 
 ```bash
-npm test           # Vitest unit + component tests (157)
+npm test           # Vitest unit + component tests (338)
 npm run test:watch # Vitest in watch mode
 npm run test:e2e   # Playwright browser matrix (69 in Chromium alone)
 npm run test:all   # both
@@ -71,6 +71,16 @@ and never touch a real service or spend AI quota.
 - The review step fits roughly one phone screen; the editor fills it.
 - The app still renders when `localStorage` throws.
 - The OAuth token never remains in the visible URL.
+
+**`e2e/regressions.spec.ts`** — shipped bugs and write paths: a draft never lands
+on another repo; a retry after a half-failed write repeats nothing, in both
+pull-request and direct modes; an image from Promote rides in the same pull
+request and the TidyPack; the analysis sends the owner's answers with the next
+draft.
+
+**`e2e/health.spec.ts`**, **`e2e/dashboard-columns.spec.ts`** and
+**`e2e/posting-queue.spec.ts`** cover the health matrix and scans, the column
+picker and resizing, and the posting queue.
 
 ### Browser matrix
 

@@ -1,5 +1,11 @@
 # Free AI providers for GitTidy
 
+> **How GitTidy picks a provider today:** the Settings menu offers Auto (Gemini
+> if `GEMINI_API_KEY` is set, then OpenRouter), Gemini only, OpenRouter only, or
+> Personal Gemini, which only works where the server operator has set
+> `GITTIDY_GEMINI_<your GitHub id>`. Users cannot paste their own key yet; that
+> is roadmap item 3. The comparison below is the research behind the choice.
+
 **Status: implemented.** GitTidy now calls **Gemini first** and falls back to
 OpenRouter. This document explains why, and what the remaining options are.
 

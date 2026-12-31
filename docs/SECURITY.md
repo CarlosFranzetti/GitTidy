@@ -109,6 +109,15 @@ a host that changes its answer between the two could slip through. Closing it
 needs a pinned-address agent; the endpoint returns only parsed meta tags, which
 limits what such a request could leak.
 
+## Art and score endpoints
+
+- **`/api/art`** spends a paid OpenAI image quota. It requires the same GitHub
+  session check, is rate limited, and only serves logins listed in
+  `GITTIDY_ART_USERS`; without `GITTIDY_ART_KEY` it answers 503.
+- **`/api/scores`** stores account ID, repo ID, update date and word count in a
+  dedicated Neon table when the user opts in. **Open item:** it has no rate
+  limit yet, unlike `/api/generate` and `/api/art`.
+
 ## Accepted trade-offs
 
 ### Token in `localStorage`

@@ -21,6 +21,10 @@ See [the health dashboard, creative tools and optional server setup](docs/HEALTH
 - 📝 **Full-Screen README Editor:** Markdown preview with plain English refinement and support for 12 languages and 4 tones.
 - 🛡️ **Safe & Transparent:** Nothing reaches GitHub without an explicit confirmation. File changes go into a single pull request!
 - 🎨 **Promote Mode:** Generate logos, social previews, banners, and Reddit post drafts once your repo is tidy.
+- 🗂️ **Dashboard & Health Matrix:** Every repo, public and private, with filters, file checks, scans and printable summaries.
+- 🧭 **Full Analysis:** What each repo is made of, what holds it back, and questions whose answers guide the AI.
+- 🧹 **Docs & Organizer:** Templates for missing docs, and safe moves of guides and images with link repair.
+- 📦 **TidyPack:** A zip of the old and new versions of everything you change.
 
 ---
 
@@ -60,7 +64,7 @@ OAuth callback URL: `http://localhost:3000/api/github/oauth/callback`
 - `npm run build` - Type-check and build
 - `npm run lint` - ESLint
 - `npm run typecheck` - App, API and tests
-- `npm test` - Run 313 unit and component tests
+- `npm test` - Run 338 unit and component tests
 - `npm run test:e2e` - Playwright browser matrix
 
 ---
@@ -74,4 +78,4 @@ OAuth callback URL: `http://localhost:3000/api/github/oauth/callback`
 
 ## Roadmap
 
-[Explore the GitTidy roadmap](docs/ROADMAP.md) for the directory and asset organizer, pluggable security and code review, cloud previews, animated walkthroughs, automatic manuals and language migration.
+[The roadmap](docs/ROADMAP.md) gives the order of work; [the vision](docs/VISION.md) is the full wish list.

@@ -1,21 +1,41 @@
 # GitTidy roadmap
 
-**Build the directory and asset organizer first.** Moving a screenshot safely is a useful first test for every later feature that creates or updates files. Keep Repos, Review, Apply and Promote as the main navigation. Put advanced tools behind expandable sections.
+The agreed order of work. The owner's full wish list is in [VISION.md](VISION.md);
+what is built today is in [memorystate.md](../memorystate.md). No dates are
+promised. Each item is planned and the owner is asked before any big change.
 
-[Current features and setup](HEALTH-STUDIO.md) · [Security notes](SECURITY.md) · [Testing](TESTING.md)
+[Setup and current tools](HEALTH-STUDIO.md) · [Security notes](SECURITY.md) · [Testing](TESTING.md)
 
-The Studio branch already provides a health matrix, selectable Markdown drafts, a local move script for some root documents, six artwork formats, optional AI illustration, animated SVG stories, ZIP downloads and pull requests. It compares images at known destinations. An animated story is a graphic. A walkthrough below would show the application in use.
+## Now
 
-The organizer has an initial release. Remaining work below is proposed. The order expresses dependencies and priorities, with no promised delivery dates.
-
-| Order | First useful result | Where it belongs |
+| Order | Work | First useful result |
 | --- | --- | --- |
-| 1 | Move a guide and its images without breaking references | Review → Organize |
-| 2 | Connect a provider and see security coverage across repos | Repos → Security |
-| 3 | Compare review suggestions on the same pull request | Review → Code review |
-| 4 | Run a pinned web project and inspect desktop and phone screenshots | Review → Run preview |
-| 5 | Turn a verified workflow into a demo and user manual | Promote → Walkthrough and Review → Documentation |
-| 6 | Migrate one module with a compatibility layer and behavior tests | Review → Migrate |
+| 0 | **Agent blind test on the owner's real repos**, read-only | Screenshots, PDFs and captioned videos of 3 to 4 agents using GitTidy in different styles, a discussion transcript, a bug list, and a Fable sign-off that grills the owner before changes. Plan in memorystate.md. |
+| 1 | **README options** | Tone (serious, funny, cool, technical, stoned, psychosis), emojis, image count with a description per image, title style, badges, README themes |
+| 2 | **Report-quality printing** | The archive and single-repo print as formatted tables (reversed header, 75% grey border, banded rows, centred numbers, switchable main columns, equal widths), then summary, recommendations and clean-up order |
+| 3 | **Users' own AI keys** | A user pastes an OpenAI, Anthropic or Gemini key, kept in their browser and used only for their requests; free OpenRouter models otherwise; a separate image key |
+| 4 | **Code-only repo understanding** | A repo with no README is described from its code; the AI asks the user when unsure, or 1 to 3 agents settle it in Automatic mode, and the reasoning is shown before commit |
+| 5 | **A/B/C/D alternatives** | Up to three generated versions beside the original for any text or image |
+
+## Next
+
+- Three UI/UX options, themes, fonts, dark and light mode; drag-to-reorder, sortable, switchable and collapsible tables.
+- Graphics engine on its own image API: favicon, logo, social art, Instagram and Reddit images, app screenshots, recorded tutorial videos, generated manuals.
+- Full-colour and black-and-white PDFs with diagrams.
+- Promotion: per-platform kits and quick posting (Instagram, TikTok, X, YouTube, Reddit, LinkedIn, email); similar-project research.
+
+## Later
+
+- Advice: periodic focus recommendations; groupings for grants, awards, competitions and jobs; merge or split suggestions.
+- Plugins and schedules (organizer, security, code review, cloud preview, walkthroughs and manuals, language migration: detailed below).
+
+## Done
+
+- Dashboard home with filter tiles, search, responsive and customizable columns.
+- Per-repo analysis with owner questions feeding the AI; score before and after drafts.
+- One pull request per repo; images from Promote in the same pull request; TidyPack.
+- Health matrix, scan history, print summary, creative studio, documentation packs.
+- Directory and asset organizer, initial release (section 1).
 
 ## 1. Directory and asset organizer
 
